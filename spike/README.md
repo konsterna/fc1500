@@ -38,7 +38,8 @@ pnpm exec playwright install chromium
 
 # 4. Serve dist and assert the Haskell result in a real browser
 #    (from the repository root)
-node spike/verify-spike.mjs
+web/node_modules/.bin/tsc -p spike/tsconfig.json
+node spike/verify-spike.mts
 ```
 
 Expected output of the last step:
