@@ -1,0 +1,132 @@
+// Device spike verification: serve the built site (web/dist) and
+// check, in a real Chromium, that the SVG device mock renders
+// with its keys, and that the Canvas LCD shows the all-on test
+// pattern and then visibly fades (persistence). Run
+// `pnpm build` in web/ first, then, from the repository root:
+//
+//   web/node_modules/.bin/tsc -p spike/tsconfig.json
+//   node spike/verify-device.mts
+//
+// Playwright is loaded through web's package.json, as in
+// verify-spike.mts.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+type PlaywrightModule = typeof import('playwright');
+
+const requireFromWeb = createRequire(new URL('../web/package.json', import.meta.url));
+const { chromium } = requireFromWeb('playwright') as PlaywrightModule;
+
+const distDir = fileURLToPath(new URL('../web/dist', import.meta.url));
+
+const contentTypes = new Map<string, string>([
+  ['.html', 'text/html'],
+  ['.js', 'text/javascript'],
+  ['.css', 'text/css'],
+]);
+
+const fileForRequest = (url: string | undefined): string | undefined => {
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(url ?? '/', 'http://127.0.0.1').pathname);
+  } catch {
+    return undefined;
+  }
+  const relative = pathname.replace(/^\/+/, '');
+  const candidate = resolve(distDir, relative === '' ? 'index.html' : relative);
+  return candidate === distDir || candidate.startsWith(distDir + sep) ? candidate : undefined;
+};
+
+const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const file = fileForRequest(req.url);
+  if (file === undefined) {
+    res.writeHead(404);
+    res.end('not found');
+    return;
+  }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': contentTypes.get(extname(file)) ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404);
+    res.end('not found');
+  }
+};
+
+const server = createServer((req, res) => {
+  void handleRequest(req, res);
+});
+
+await new Promise<void>((resolveListen) => {
+  server.listen(0, '127.0.0.1', resolveListen);
+});
+const address = server.address();
+if (address === null || typeof address === 'string') {
+  throw new Error('server has no port');
+}
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${String(address.port)}/`);
+  await page.waitForSelector('.device svg', { timeout: 15000 });
+  await page.waitForSelector('#lcd', { timeout: 15000 });
+
+  const keyCount = await page.locator('.device .key').count();
+  console.log(`svg keys rendered: ${String(keyCount)}`);
+  if (keyCount < 40) {
+    throw new Error('device mock renders too few keys');
+  }
+
+  // Sample the LCD darkness over time: count canvas pixels that
+  // are clearly darker than the LCD background. The cycle is
+  // ~1.25 s fully on, then a fade of ~1.1 s; five seconds of
+  // samples must contain both a high plateau and a deep dip.
+  const darkPixels = async (): Promise<number> =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('#lcd');
+      const context = canvas?.getContext('2d');
+      if (canvas === null || canvas === undefined || context === null || context === undefined) {
+        return -1;
+      }
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let dark = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const green = data[i + 1] ?? 255;
+        if (green < 100) {
+          dark += 1;
+        }
+      }
+      return dark;
+    });
+
+  const samples: Array<number> = [];
+  const deadline = Date.now() + 5000;
+  let screenshotTaken = false;
+  while (Date.now() < deadline) {
+    const value = await darkPixels();
+    samples.push(value);
+    if (!screenshotTaken && value > 8000) {
+      await page.screenshot({ path: '/tmp/fc1500-device.png' });
+      screenshotTaken = true;
+    }
+    await page.waitForTimeout(90);
+  }
+  const peak = Math.max(...samples);
+  const trough = Math.min(...samples);
+  console.log(`lcd dark pixels: peak ${String(peak)}, trough ${String(trough)}, samples ${String(samples.length)}`);
+  if (peak < 8000) {
+    throw new Error('test pattern never reached full brightness');
+  }
+  if (trough > peak * 0.35) {
+    throw new Error('persistence fade not observed');
+  }
+  console.log('device spike verification: PASS');
+} finally {
+  await browser.close();
+  server.close();
+}

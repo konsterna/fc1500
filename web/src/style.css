@@ -1,0 +1,51 @@
+body {
+  font-family: system-ui, sans-serif;
+  background: #e8e6e1;
+  color: #1c1e22;
+  margin: 2rem;
+}
+
+.device {
+  position: relative;
+  max-width: 760px;
+}
+
+.device svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.device .body {
+  fill: #2b2f36;
+}
+
+.device .brand,
+.device .model {
+  fill: #d8d5cd;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.device .bezel {
+  fill: #10151c;
+}
+
+.device .lcd-window {
+  fill: #9aa578;
+}
+
+.device .key rect {
+  fill: #c9c5bb;
+}
+
+.device .key text {
+  fill: #24262a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.device canvas {
+  position: absolute;
+}

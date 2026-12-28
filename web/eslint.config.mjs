@@ -33,5 +33,11 @@ export default tseslint.config(
     }
   },
   { files: ['**/*.test.ts', '**/*.spec.ts'], rules: { 'functional/no-throw-statements': 'off', 'functional/immutable-data': 'off' } },
+  // src/main.ts is the imperative shell: the canvas 2D context is
+  // stateful by specification (fillStyle and globalAlpha are
+  // properties, not methods), so immutable-data cannot apply to
+  // it. Every other strict rule still applies to the shell, and
+  // all logic lives in the pure modules this rule does cover.
+  { files: ['src/main.ts'], rules: { 'functional/immutable-data': 'off' } },
   { ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs', 'public/**'] }
 );
