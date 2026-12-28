@@ -1,0 +1,7 @@
+name: "FC-1500 CodeQL configuration"
+
+# CodeQL does not support Haskell, so the Haskell core is excluded
+# from CodeQL analysis. It is covered by HLint and the report-only
+# cabal-audit job in CI instead.
+paths-ignore:
+  - "core/**"

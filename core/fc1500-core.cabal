@@ -1,0 +1,38 @@
+cabal-version:      3.0
+name:               fc1500-core
+version:            0.1.0
+synopsis:           Core of the FLAT FC-1500 functional pocket computer
+description:
+    The pure Haskell core of the FLAT FC-1500: the reduction machine
+    (SECD lineage), the functional assembler and disassembler, and the
+    FOUNDATION compiler. No machine behaviour is implemented yet; this
+    package is the scaffolding the later milestones build on.
+license:            MIT
+author:             konsterna
+maintainer:         konsterna
+category:           Language
+build-type:         Simple
+
+common warnings
+    ghc-options: -Wall -Werror
+
+library
+    import:          warnings
+    exposed-modules: Fc1500
+    hs-source-dirs:  src
+    build-depends:
+        base >= 4.19 && < 4.22,
+        text >= 2.0 && < 2.2
+    default-language: GHC2021
+
+test-suite fc1500-core-test
+    import:           warnings
+    type:             exitcode-stdio-1.0
+    main-is:          Main.hs
+    hs-source-dirs:   test
+    build-depends:
+        base >= 4.19 && < 4.22,
+        fc1500-core,
+        hspec >= 2.11 && < 2.12,
+        text >= 2.0 && < 2.2
+    default-language: GHC2021

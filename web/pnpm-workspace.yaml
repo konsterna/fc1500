@@ -1,0 +1,24 @@
+# Supply-chain settings. Since pnpm 11 only registry and auth settings are
+# read from .npmrc; everything else lives here. Settings left in .npmrc are
+# silently ignored, so verify with `pnpm config get <key>` after setup.
+# Three days, in minutes: newly published versions are not installed until
+# they have been public for 72 hours. The registry analyzes packages at
+# publication and blocks some within minutes, so this is a second layer for
+# misses; compromised-release removals are essentially complete by 72 hours,
+# and a longer cooldown mainly delays security fixes.
+minimumReleaseAge: 4320
+saveExact: true
+strictPeerDependencies: true
+autoInstallPeers: false
+resolutionMode: highest
+# Deliberately absent:
+# - frozenLockfile: CI runs `pnpm install --frozen-lockfile`; a file setting
+#   blocks local lockfile updates and breaks Dependabot's pnpm updater.
+# - ignoreScripts: dependency build scripts are already blocked by default
+#   (strictDepBuilds + allowBuilds below); it would also kill the project's
+#   own preinstall guard.
+# Per project: add `packages:` if it is a workspace, and list every
+# dependency that asks for a build script under allowBuilds, false unless
+# the script is genuinely needed and reviewed.
+# allowBuilds:
+#   esbuild: false

@@ -1,0 +1,21 @@
+# Dependabot covers GitHub Actions and the npm (pnpm) dependencies
+# of the web shell. It has no Haskell/cabal ecosystem: core/
+# dependencies are pinned by the committed cabal.project.freeze
+# and audited by the report-only cabal-audit job in CI.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    # Dependabot does not inherit the pnpm workspace settings in
+    # web/pnpm-workspace.yaml. This cooldown is Dependabot's own
+    # control: version updates wait three days after release.
+    # Security updates are not subject to the cooldown.
+    cooldown:
+      default-days: 3
