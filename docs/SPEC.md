@@ -8,6 +8,13 @@ Status: skeleton. The sections below are placeholders; each is
 filled in by the milestone that owns it, before the implementation
 that depends on it.
 
+The founding decisions behind this specification are recorded as
+ADRs: the product name and homage (ADR 0001), the SECD machine
+(ADR 0002), the role of FOUNDATION and the file format (ADR 0003),
+the rendering split (ADR 0004), and the independent versioning of
+the implementation, this specification's language and assembly
+parts, and the file format (ADR 0005).
+
 ## 1. The machine
 
 Placeholder. The reduction machine (SECD lineage), its value
