@@ -82,11 +82,13 @@ try {
     throw new Error('device mock renders too few keys');
   }
 
-  // Sample the LCD darkness over time: count canvas pixels that
-  // are clearly darker than the LCD background. The cycle is
-  // ~1.25 s fully on, then a fade of ~1.1 s; five seconds of
-  // samples must contain both a high plateau and a deep dip.
-  const darkPixels = async (): Promise<number> =>
+  // Sample the LCD darkness over time: the fraction of canvas
+  // pixels that are clearly darker than the LCD background. The
+  // cycle is ~1.25 s fully on, then a fade of ~1.1 s; five
+  // seconds of samples must contain both a high plateau and a
+  // deep dip. Fractions, not absolute counts, so the check does
+  // not depend on the LCD window's size.
+  const darkFraction = async (): Promise<number> =>
     page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('#lcd');
       const context = canvas?.getContext('2d');
@@ -101,16 +103,16 @@ try {
           dark += 1;
         }
       }
-      return dark;
+      return dark / (data.length / 4);
     });
 
   const samples: Array<number> = [];
   const deadline = Date.now() + 5000;
   let screenshotTaken = false;
   while (Date.now() < deadline) {
-    const value = await darkPixels();
+    const value = await darkFraction();
     samples.push(value);
-    if (!screenshotTaken && value > 8000) {
+    if (!screenshotTaken && value > 0.45) {
       await page.screenshot({ path: '/tmp/fc1500-device.png' });
       screenshotTaken = true;
     }
@@ -118,8 +120,8 @@ try {
   }
   const peak = Math.max(...samples);
   const trough = Math.min(...samples);
-  console.log(`lcd dark pixels: peak ${String(peak)}, trough ${String(trough)}, samples ${String(samples.length)}`);
-  if (peak < 8000) {
+  console.log(`lcd dark fraction: peak ${peak.toFixed(3)}, trough ${trough.toFixed(3)}, samples ${String(samples.length)}`);
+  if (peak < 0.45) {
     throw new Error('test pattern never reached full brightness');
   }
   if (trough > peak * 0.35) {

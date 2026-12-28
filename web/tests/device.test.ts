@@ -30,8 +30,16 @@ describe('device mock geometry', () => {
 describe('keyboard mock', () => {
   it('renders one SVG group per key in the layout', () => {
     const keyCount = KEY_ROWS.reduce((sum, row) => sum + row.length, 0);
-    const rendered = deviceSvg().match(/class="key"/g) ?? [];
+    const rendered = deviceSvg().match(/class="key/g) ?? [];
     expect(rendered).toHaveLength(keyCount);
+  });
+
+  it('renders the mode and digit keys light, the letter keys dark', () => {
+    const svg = deviceSvg();
+    const light = svg.match(/class="key light"/g) ?? [];
+    // 5 mode keys + 10 digit keys + ENTER.
+    expect(light).toHaveLength(16);
+    expect(svg).toContain('class="panel"');
   });
 
   it('has the mode keys of the device fiction', () => {
