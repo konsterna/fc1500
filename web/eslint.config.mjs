@@ -33,5 +33,5 @@ export default tseslint.config(
     }
   },
   { files: ['**/*.test.ts', '**/*.spec.ts'], rules: { 'functional/no-throw-statements': 'off', 'functional/immutable-data': 'off' } },
-  { ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs'] }
+  { ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs', 'public/**'] }
 );

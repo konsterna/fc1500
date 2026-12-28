@@ -1,0 +1,10 @@
+packages: . ../core
+
+-- This project targets the browser: it is built with GHC's
+-- built-in JavaScript backend, not the native compiler. The
+-- matching ghc-pkg is passed on the command line by build.sh:
+-- cabal does not derive the cross compiler's ghc-pkg from the
+-- compiler name here (it searches the compiler's directory for
+-- names the ghcup cross install does not use, then falls back
+-- to the native ghc-pkg on PATH), so the flag is required.
+with-compiler: javascript-unknown-ghcjs-ghc
