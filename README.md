@@ -55,6 +55,11 @@ pnpm verify
 pnpm dev
 ```
 
+The Haskell core also compiles to JavaScript with GHC's
+JavaScript backend. The toolchain spike in [spike/](spike/)
+proves that route end to end in a browser; see its README for
+the exact build and verification steps.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

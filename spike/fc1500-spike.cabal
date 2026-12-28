@@ -1,0 +1,32 @@
+cabal-version:      3.0
+name:               fc1500-spike
+version:            0.1.0
+synopsis:           Toolchain spike: the Haskell core in a browser, via the GHC JavaScript backend
+description:
+    A spike, not a product: the smallest Haskell program that uses
+    the real fc1500-core library, compiled with GHC's JavaScript
+    backend and run in a browser, so the toolchain the device
+    shell will rely on is proven before the shell is built. See
+    README.md in this directory for the exact build steps.
+license:            MIT
+author:             konsterna
+maintainer:         konsterna
+category:           Language
+build-type:         Simple
+
+executable fc1500-spike
+    ghc-options:      -Wall -Werror
+    main-is:          Main.hs
+    hs-source-dirs:   app
+    build-depends:
+        base >= 4.19 && < 4.22,
+        fc1500-core,
+        text >= 2.0 && < 2.2
+
+    default-language: GHC2021
+
+    -- The JavaScript FFI below only exists under the JavaScript
+    -- backend; everywhere else this executable is not buildable,
+    -- so native builds skip it instead of failing.
+    if !arch(javascript)
+        buildable: False
