@@ -18,7 +18,10 @@ common warnings
 
 library
     import:          warnings
-    exposed-modules: Fc1500
+    exposed-modules:
+        Fc1500,
+        Fc1500.Machine,
+        Fc1500.Value
     hs-source-dirs:  src
     build-depends:
         base >= 4.19 && < 4.22,
@@ -29,6 +32,7 @@ test-suite fc1500-core-test
     import:           warnings
     type:             exitcode-stdio-1.0
     main-is:          Main.hs
+    other-modules:    MachineSpec
     hs-source-dirs:   test
     build-depends:
         base >= 4.19 && < 4.22,
