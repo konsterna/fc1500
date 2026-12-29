@@ -2,16 +2,12 @@
 
 -- | The core of the FLAT FC-1500 functional pocket computer.
 --
--- This package will hold the reduction machine (SECD lineage), the
--- functional assembler and disassembler, and the FOUNDATION
--- compiler, all as pure functions over explicit data types. The
--- web shell in @web/@ is the imperative shell around this core.
---
--- Nothing is implemented yet: this module exists so the package,
--- its build flags and its test suite are in place before the
--- machine lands. It demonstrates the shape later modules follow:
--- a header that says what the module is, and values with types
--- that say what they mean.
+-- The package holds the reduction machine (SECD lineage,
+-- "Fc1500.Machine" over the values and instructions of
+-- "Fc1500.Value"), and will hold the functional assembler and
+-- disassembler and the FOUNDATION compiler, all as pure functions
+-- over explicit data types. The web shell in @web/@ is the
+-- imperative shell around this core.
 module Fc1500
   ( machineName,
   )
@@ -19,8 +15,7 @@ where
 
 import Data.Text (Text)
 
--- | The name of the machine this core emulates, as printed on the
--- device. Later modules expose the machine itself; the name is the
--- one value that is already fixed by the specification.
+-- | The name of the machine this core emulates, as printed on
+-- the device.
 machineName :: Text
 machineName = "FLAT FC-1500"

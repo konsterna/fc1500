@@ -3,6 +3,7 @@
 module Main (main) where
 
 import Fc1500 (machineName)
+import MachineSpec qualified
 import Test.Hspec (describe, hspec, it, shouldBe)
 
 main :: IO ()
@@ -11,3 +12,4 @@ main =
     describe "Fc1500" $ do
       it "names the machine the core emulates" $ do
         machineName `shouldBe` "FLAT FC-1500"
+    MachineSpec.spec
