@@ -84,12 +84,24 @@ jobs:
 
       - name: Install cabal-audit
         if: steps.deps.outputs.changed == 'true'
-        run: cabal install cabal-audit --overwrite-policy=always
+        # Hackage's cabal-audit is an unrelated, unmaintained
+        # package from 2015 (base < 4.8, Cabal < 1.18) that no
+        # current GHC can install. The maintained security-audit
+        # tool of the same name is MangoIV/cabal-audit, which is
+        # not published on Hackage; build it from a pinned commit.
+        run: |
+          git clone https://github.com/MangoIV/cabal-audit.git /tmp/cabal-audit-src
+          git -C /tmp/cabal-audit-src checkout 075deb5dff271725276cc928642b377694ec6ea0
+          cd /tmp/cabal-audit-src && cabal install --overwrite-policy=always
 
       - name: Run cabal-audit (report-only)
         if: steps.deps.outputs.changed == 'true'
         working-directory: core
         continue-on-error: true
+        # Advisory files are UTF-8; a non-UTF-8 locale makes the
+        # tool fail to decode them.
+        env:
+          LC_ALL: C.UTF-8
         run: |
           {
             echo '## cabal-audit (report-only)'
