@@ -1,8 +1,8 @@
 -- | The SECD machine core (SPEC section 1): a pure step function
 -- over an explicit machine state, with the step counter and the
--- heap cell budget as specified behaviour. Garbage collection
--- (SPEC 1.5) is issue #13; until then an exhausted cell budget
--- faults even if some cells are unreachable.
+-- heap cell budget as specified behaviour. The heap is explicit
+-- (ADR 0006) and a copying garbage collector (SPEC 1.5) runs at
+-- allocation points when the heap is full.
 module Fc1500.Machine
   ( Config (..),
     defaultConfig,
@@ -17,7 +17,27 @@ module Fc1500.Machine
   )
 where
 
-import Fc1500.Value (Code, Env, Instruction (..), Value (..), isLiteral)
+import Control.Monad.State.Strict (State, gets, modify, runState)
+import Data.IntMap.Strict (IntMap)
+import qualified Data.IntMap.Strict as IntMap
+import Fc1500.Heap
+  ( Cell (..),
+    Heap,
+    allocCell,
+    emptyHeap,
+    fetchCell,
+    heapSize,
+    updateCell,
+    valuesEqual,
+  )
+import Fc1500.Value
+  ( Addr (..),
+    Code,
+    Env (..),
+    Instruction (..),
+    Value (..),
+    isLiteral,
+  )
 
 -- | The run configuration: the budgets of SPEC 1.4.
 data Config = Config
@@ -77,20 +97,23 @@ data Fault
     MissingJoin
   | -- | The machine reached a halt with an empty stack.
     HaltWithEmptyStack
-  | -- | The cell budget (SPEC 1.2) is exhausted.
+  | -- | The cell budget (SPEC 1.2) is exhausted: the live cells
+    -- alone fill the heap.
     CellBudgetExhausted
   | -- | The step budget (SPEC 1.4) is exhausted.
     StepBudgetExhausted
   deriving (Eq, Show)
 
 -- | The result of a run: the halted value or the fault, with the
--- counters of SPEC 1.4.
+-- counters of SPEC 1.4 and, on a halt, the final heap, against
+-- which the halted value can be read back (ADR 0006).
 data Outcome
   = -- | The machine halted with a value.
     Halted
       { outcomeValue :: Value,
         outcomeSteps :: Int,
-        outcomeCells :: Int
+        outcomeCells :: Int,
+        outcomeHeap :: Heap
       }
   | -- | The machine faulted.
     Faulted
@@ -108,28 +131,28 @@ data DumpFrame
     ControlFrame Code
   deriving (Eq, Show)
 
--- | The four SECD registers and the two counters.
+-- | The four SECD registers, the heap and the step counter.
 data MachineState = MachineState
   { stateStack :: [Value],
     stateEnv :: Env,
     stateControl :: Code,
     stateDump :: [DumpFrame],
-    stateSteps :: Int,
-    stateCells :: Int
+    stateHeap :: Heap,
+    stateSteps :: Int
   }
   deriving (Eq, Show)
 
--- | The initial state for a program: empty stack, environment
--- and dump, zeroed counters.
+-- | The initial state for a program: empty stack, environment,
+-- dump and heap, a zeroed step counter.
 initialState :: Code -> MachineState
 initialState code =
   MachineState
     { stateStack = [],
-      stateEnv = [],
+      stateEnv = EmptyEnv,
       stateControl = code,
       stateDump = [],
-      stateSteps = 0,
-      stateCells = 0
+      stateHeap = emptyHeap,
+      stateSteps = 0
     }
 
 -- | What one step can do: continue with a new state, or halt
@@ -147,7 +170,11 @@ runMachine config code = loop (initialState code)
       case step config state of
         Left fault -> Faulted fault
         Right (Halt finalState value) ->
-          Halted value (stateSteps finalState) (stateCells finalState)
+          Halted
+            value
+            (stateSteps finalState)
+            (heapSize (stateHeap finalState))
+            (stateHeap finalState)
         Right (Continue next) -> loop next
 
 -- | Advance the machine by one instruction. The step budget is
@@ -197,15 +224,22 @@ haltFromStack state =
     [] -> Left HaltWithEmptyStack
     value : _ -> Right (Halt state value)
 
--- | Allocate cells against the configuration's cell budget.
-allocate :: Config -> Int -> MachineState -> Either Fault MachineState
-allocate config count state
-  | stateCells state + count > configCellBudget config = Left CellBudgetExhausted
-  | otherwise = Right state {stateCells = stateCells state + count}
-
 -- | Continue with a state, as a step result.
 continue :: MachineState -> Either Fault StepResult
 continue state = Right (Continue state)
+
+-- | Make room for one more cell: if the heap is full, collect
+-- (SPEC 1.5); if the live cells alone still fill it, fault.
+-- Collection remaps every address in the state, so callers
+-- re-read their operands from the returned state.
+ensureRoom :: Config -> MachineState -> Either Fault MachineState
+ensureRoom config state
+  | heapSize (stateHeap state) < configCellBudget config = Right state
+  | otherwise =
+      let collected = collectGarbage state
+       in if heapSize (stateHeap collected) < configCellBudget config
+            then Right collected
+            else Left CellBudgetExhausted
 
 -- | Execute one instruction; the state's step counter has
 -- already been incremented by 'step'.
@@ -216,18 +250,27 @@ execute config instruction rest state =
       | isLiteral value -> continue state {stateStack = value : stateStack state, stateControl = rest}
       | otherwise -> Left (NonLiteralConstant value)
     Ld index ->
-      case lookupEnv index (stateEnv state) of
+      case lookupEnv (stateHeap state) index (stateEnv state) of
         Nothing -> Left (EnvironmentIndexOutOfRange index)
         Just value -> continue state {stateStack = value : stateStack state, stateControl = rest}
     Ldf code -> do
-      allocated <- allocate config 1 state
+      room <- ensureRoom config state
+      let (addr, heap') = allocCell (ClosureCell code (stateEnv room)) (stateHeap room)
       continue
-        allocated
-          { stateStack = VClosure code (stateEnv allocated) : stateStack allocated,
+        room
+          { stateHeap = heap',
+            stateStack = VClosure addr : stateStack room,
             stateControl = rest
           }
-    Dum ->
-      continue state {stateEnv = VDummy : stateEnv state, stateControl = rest}
+    Dum -> do
+      room <- ensureRoom config state
+      let (addr, heap') = allocCell (EnvCell VDummy (stateEnv room)) (stateHeap room)
+      continue
+        room
+          { stateHeap = heap',
+            stateEnv = EnvAt addr,
+            stateControl = rest
+          }
     Ap -> apply config state rest False
     Rap -> apply config state rest True
     Rtn ->
@@ -270,7 +313,7 @@ execute config instruction rest state =
         top : below : stack' ->
           continue
             state
-              { stateStack = VBool (below == top) : stack',
+              { stateStack = VBool (valuesEqual (stateHeap state) below top) : stack',
                 stateControl = rest
               }
         _ -> Left (StackUnderflow instruction)
@@ -278,30 +321,36 @@ execute config instruction rest state =
     Gt -> integerBinOp instruction GtOp state rest
     Cons ->
       case stateStack state of
-        headValue : tailValue : stack' -> do
-          allocated <- allocate config 1 state
-          continue
-            allocated
-              { stateStack = VCons headValue tailValue : stack',
-                stateControl = rest
-              }
+        _ : _ : _ -> do
+          room <- ensureRoom config state
+          case stateStack room of
+            headValue : tailValue : stack' ->
+              let (addr, heap') =
+                    allocCell (ConsCell headValue tailValue) (stateHeap room)
+               in continue
+                    room
+                      { stateHeap = heap',
+                        stateStack = VPair addr : stack',
+                        stateControl = rest
+                      }
+            _ -> Left (StackUnderflow instruction)
         _ -> Left (StackUnderflow instruction)
     Car ->
       case stateStack state of
         [] -> Left (StackUnderflow instruction)
         value : stack' ->
-          case value of
-            VCons headValue _ ->
+          case fetchPair (stateHeap state) value of
+            Just (headValue, _) ->
               continue state {stateStack = headValue : stack', stateControl = rest}
-            _ -> Left (CarOfNonPair value)
+            Nothing -> Left (CarOfNonPair value)
     Cdr ->
       case stateStack state of
         [] -> Left (StackUnderflow instruction)
         value : stack' ->
-          case value of
-            VCons _ tailValue ->
+          case fetchPair (stateHeap state) value of
+            Just (_, tailValue) ->
               continue state {stateStack = tailValue : stack', stateControl = rest}
-            _ -> Left (CdrOfNonPair value)
+            Nothing -> Left (CdrOfNonPair value)
     Atom ->
       case stateStack state of
         [] -> Left (StackUnderflow instruction)
@@ -317,18 +366,33 @@ execute config instruction rest state =
 isPair :: Value -> Bool
 isPair value =
   case value of
-    VCons _ _ -> True
+    VPair _ -> True
     _ -> False
 
--- | Look up a de Bruijn index in the environment.
-lookupEnv :: Int -> Env -> Maybe Value
-lookupEnv index env
+-- | The components of the pair a value references, if it
+-- references a pair cell in this heap.
+fetchPair :: Heap -> Value -> Maybe (Value, Value)
+fetchPair heap value =
+  case value of
+    VPair addr ->
+      case fetchCell addr heap of
+        Just (ConsCell headValue tailValue) -> Just (headValue, tailValue)
+        _ -> Nothing
+    _ -> Nothing
+
+-- | Look up a de Bruijn index in the environment chain.
+lookupEnv :: Heap -> Int -> Env -> Maybe Value
+lookupEnv heap index env
   | index < 0 = Nothing
-  | otherwise = go index env
-  where
-    go _ [] = Nothing
-    go 0 (value : _) = Just value
-    go n (_ : rest) = go (n - 1) rest
+  | otherwise =
+      case env of
+        EmptyEnv -> Nothing
+        EnvAt addr ->
+          case fetchCell addr heap of
+            Just (EnvCell value restEnv)
+              | index == 0 -> Just value
+              | otherwise -> lookupEnv heap (index - 1) restEnv
+            _ -> Nothing
 
 -- | SEL: save the rest of the control list as a control frame
 -- and continue with the chosen branch.
@@ -341,42 +405,170 @@ select state stack' rest branch =
         stateDump = ControlFrame rest : stateDump state
       }
 
+-- | The code and environment of the closure a value references,
+-- if it references a closure cell in this heap.
+fetchClosure :: Heap -> Value -> Either Fault (Code, Env)
+fetchClosure heap value =
+  case value of
+    VClosure addr ->
+      case fetchCell addr heap of
+        Just (ClosureCell code env) -> Right (code, env)
+        _ -> Left (AppliedNonClosure value)
+    _ -> Left (AppliedNonClosure value)
+
 -- | AP and RAP: the stack holds, from the top, a closure and
 -- below it the argument. The call costs 1 cell for the
--- environment extension.
+-- environment extension. Collection may run first (the operands
+-- are re-read from the collected state), and for RAP the
+-- recursive knot is tied in the heap before the call.
 apply :: Config -> MachineState -> Code -> Bool -> Either Fault StepResult
-apply config state rest recursive =
-  case stateStack state of
+apply config state rest recursive = do
+  room <- ensureRoom config state
+  case stateStack room of
     closureValue : argument : stack' ->
-      case closureValue of
-        VClosure code closureEnv -> do
-          callEnv <- buildCallEnv recursive closureValue code closureEnv argument (stateEnv state)
-          allocated <- allocate config 1 state
-          Right
-            ( Continue
-                allocated
-                  { stateStack = [],
-                    stateEnv = callEnv,
-                    stateControl = code,
-                    stateDump = CallFrame stack' (stateEnv state) rest : stateDump state
-                  }
-            )
-        _ -> Left (AppliedNonClosure closureValue)
+      case fetchClosure (stateHeap room) closureValue of
+        Left fault -> Left fault
+        Right (code, closureEnv) -> do
+          heapAfterPatch <-
+            if recursive
+              then patchDummy room closureValue closureEnv
+              else Right (stateHeap room)
+          let (envAddr, heap') =
+                allocCell (EnvCell argument closureEnv) heapAfterPatch
+          continue
+            room
+              { stateHeap = heap',
+                stateStack = [],
+                stateEnv = EnvAt envAddr,
+                stateControl = code,
+                stateDump =
+                  CallFrame stack' (stateEnv room) rest : stateDump room
+              }
     _ -> Left (StackUnderflow (if recursive then Rap else Ap))
 
--- | Build the environment for a call. For RAP, the dummy at the
--- head of the closure's environment is replaced by the recursive
--- closure itself — a knot tied by laziness — and the current
--- environment must also begin with the dummy.
-buildCallEnv :: Bool -> Value -> Code -> Env -> Value -> Env -> Either Fault Env
-buildCallEnv recursive _closureValue code closureEnv argument currentEnv
-  | not recursive = Right (argument : closureEnv)
-  | otherwise =
-      case (closureEnv, currentEnv) of
-        (VDummy : closureRest, VDummy : _) ->
-          let recursiveClosure = VClosure code (recursiveClosure : closureRest)
-           in Right (argument : recursiveClosure : closureRest)
+-- | RAP's knot-tying write (SPEC 1.5): the head environment
+-- cell of the closure's environment must hold the dummy, and
+-- the current environment must also begin with a dummy; the
+-- closure's dummy is replaced by the recursive closure itself.
+patchDummy :: MachineState -> Value -> Env -> Either Fault Heap
+patchDummy state closureValue closureEnv =
+  case closureEnv of
+    EnvAt dummyAddr ->
+      case fetchCell dummyAddr heap of
+        Just (EnvCell VDummy tailEnv) ->
+          case stateEnv state of
+            EnvAt currentAddr ->
+              case fetchCell currentAddr heap of
+                Just (EnvCell VDummy _) ->
+                  Right (updateCell dummyAddr (EnvCell closureValue tailEnv) heap)
+                _ -> Left RapWithoutDummy
+            EmptyEnv -> Left RapWithoutDummy
         _ -> Left RapWithoutDummy
+    EmptyEnv -> Left RapWithoutDummy
+  where
+    heap = stateHeap state
+
+-- | The copying collector (SPEC 1.5): copy every cell reachable
+-- from the registers into a fresh heap and continue in the
+-- compacted heap. The forwarding table is filled before a
+-- cell's contents are copied, so cycles — the recursive knot
+-- above all — copy as cycles.
+collectGarbage :: MachineState -> MachineState
+collectGarbage state =
+  let initial =
+        CopyState
+          { copySource = stateHeap state,
+            copyForward = IntMap.empty,
+            copyTarget = emptyHeap
+          }
+      ((stack', env', dump'), final) =
+        runState copyRegisters initial
+   in state
+        { stateStack = stack',
+          stateEnv = env',
+          stateDump = dump',
+          stateHeap = copyTarget final
+        }
+  where
+    copyRegisters = do
+      stack' <- traverse copyValue (stateStack state)
+      env' <- copyEnv (stateEnv state)
+      dump' <- traverse copyFrame (stateDump state)
+      pure (stack', env', dump')
+
+-- | The copier's working state: the source heap, the forwarding
+-- table from old to new addresses, and the heap being built.
+data CopyState = CopyState
+  { copySource :: Heap,
+    copyForward :: IntMap Addr,
+    copyTarget :: Heap
+  }
+
+-- | Copy a frame of the dump.
+copyFrame :: DumpFrame -> State CopyState DumpFrame
+copyFrame frame =
+  case frame of
+    CallFrame stack env code ->
+      CallFrame <$> traverse copyValue stack <*> copyEnv env <*> pure code
+    ControlFrame code -> pure (ControlFrame code)
+
+-- | Copy an environment chain.
+copyEnv :: Env -> State CopyState Env
+copyEnv env =
+  case env of
+    EmptyEnv -> pure EmptyEnv
+    EnvAt addr -> EnvAt <$> copyCell addr
+
+-- | Copy a value: references are forwarded to the copied cell;
+-- every other value is its own copy.
+copyValue :: Value -> State CopyState Value
+copyValue value =
+  case value of
+    VPair addr -> VPair <$> copyCell addr
+    VClosure addr -> VClosure <$> copyCell addr
+    _ -> pure value
+
+-- | Copy the cell at an address, or return its forwarding if
+-- it was already copied. The new address is reserved and the
+-- forwarding recorded before the contents are copied, which is
+-- what lets a cycle copy as a cycle.
+copyCell :: Addr -> State CopyState Addr
+copyCell addr@(Addr raw) = do
+  forward <- gets copyForward
+  case IntMap.lookup raw forward of
+    Just newAddr -> pure newAddr
+    Nothing -> do
+      source <- gets copySource
+      case fetchCell addr source of
+        -- A reference with no cell in the source heap cannot
+        -- arise from a machine run; it is carried over as is.
+        Nothing -> pure addr
+        Just cell -> do
+          target <- gets copyTarget
+          let (newAddr, target') =
+                allocCell (EnvCell VDummy EmptyEnv) target
+          modify
+            ( \working ->
+                working
+                  { copyForward = IntMap.insert raw newAddr (copyForward working),
+                    copyTarget = target'
+                  }
+            )
+          copied <- copyCellContents cell
+          modify
+            ( \working ->
+                working {copyTarget = updateCell newAddr copied (copyTarget working)}
+            )
+          pure newAddr
+
+-- | Copy a cell's contents, forwarding every reference in it.
+copyCellContents :: Cell -> State CopyState Cell
+copyCellContents cell =
+  case cell of
+    ConsCell headValue tailValue ->
+      ConsCell <$> copyValue headValue <*> copyValue tailValue
+    ClosureCell code env -> ClosureCell code <$> copyEnv env
+    EnvCell value restEnv -> EnvCell <$> copyValue value <*> copyEnv restEnv
 
 -- | The integer binary operations, as data, so one checked
 -- implementation serves all of them.

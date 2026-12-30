@@ -1,11 +1,16 @@
 -- | Values and instructions of the FC-1500 machine (SPEC
--- section 1). The two types are mutually recursive — a value can
--- be a closure over code, and the LDC instruction carries a
--- value — so they live in one module.
+-- section 1). The two types are mutually recursive — the LDC
+-- instruction carries a value — so they live in one module.
+-- Pairs and closures are heap cells (SPEC 1.2, ADR 0006): a
+-- pair value or a closure value is the address of such a cell,
+-- and the derived equality on 'Value' compares addresses, not
+-- structure. Structural equality is a heap-aware operation
+-- ("Fc1500.Heap").
 module Fc1500.Value
   ( Value (..),
     Instruction (..),
-    Env,
+    Addr (..),
+    Env (..),
     Code,
     isLiteral,
   )
@@ -13,9 +18,20 @@ where
 
 import Data.Text (Text)
 
--- | The environment: a flat list of values, addressed by de
--- Bruijn index (0 is the most recently bound value).
-type Env = [Value]
+-- | The address of a heap cell.
+newtype Addr = Addr Int
+  deriving (Eq, Ord, Show)
+
+-- | The environment: a chain of heap environment cells, each
+-- holding one value and the rest of the chain (SPEC 1.1). The
+-- value at de Bruijn index 0 is the head cell's value.
+data Env
+  = -- | The empty environment: the end of the chain.
+    EmptyEnv
+  | -- | A non-empty environment, headed by the cell at this
+    -- address.
+    EnvAt Addr
+  deriving (Eq, Show)
 
 -- | A list of instructions: a closure body, a branch, or a whole
 -- program.
@@ -31,10 +47,10 @@ data Value
     VText Text
   | -- | The empty list.
     VNil
-  | -- | A pair of values: head and tail.
-    VCons Value Value
-  | -- | A closure: code over the environment it was created in.
-    VClosure Code Env
+  | -- | A pair: the address of a heap pair cell.
+    VPair Addr
+  | -- | A closure: the address of a heap closure cell.
+    VClosure Addr
   | -- | The dummy placeholder written by DUM and consumed by
     -- RAP. It appears only inside environments, never as a
     -- program value.
@@ -52,6 +68,7 @@ data Instruction
     -- environment. Costs 1 cell.
     Ldf Code
   | -- | Push the dummy placeholder onto the environment.
+    -- Costs 1 cell.
     Dum
   | -- | Apply the closure on top of the stack to the argument
     -- below it. Costs 1 cell.
@@ -106,6 +123,6 @@ isLiteral value =
     VBool _ -> True
     VText _ -> True
     VNil -> True
-    VCons _ _ -> False
-    VClosure _ _ -> False
+    VPair _ -> False
+    VClosure _ -> False
     VDummy -> False
