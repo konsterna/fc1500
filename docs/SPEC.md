@@ -28,24 +28,29 @@ cell counter below.
 ### 1.1 Values
 
 A value is one of: an integer (unbounded in this specification),
-a boolean, a text string, the empty list (nil), a pair (cons
-cell) of two values, or a closure: a code list paired with the
-environment it was created in. A distinguished dummy value
-appears only inside environments, as the placeholder written by
-DUM and consumed by RAP (1.3); it is never a program value.
+a boolean, a text string, the empty list (nil), a pair, or a
+closure. Pairs and closures are cells of the heap (1.2); a pair
+value or closure value is a reference to such a cell, and two
+references to one cell are the same value. A distinguished
+dummy value appears only inside environments, as the
+placeholder written by DUM and consumed by RAP (1.3); it is
+never a program value.
 
-The environment is a flat list of values. LD n pushes the value
-at de Bruijn index n (0 is the most recently bound value).
+The environment is a chain of heap cells, each holding one
+value and the rest of the chain; the empty environment is the
+end of the chain. LD n pushes the value at de Bruijn index n
+(0 is the most recently bound value).
 
 ### 1.2 The cell budget
 
 The real machine's 2.6 KB user area is expressed as a heap cell
-budget. One cell is allocated by each CONS, by each closure
-creation (LDF), and by each call's environment extension (AP,
-RAP). Allocating beyond the budget is a machine fault, never a
-silent stop. The default budget is 1300 cells. Garbage
-collection is specified in 1.5 (owner: issue #13); until then an
-exhausted budget faults even if some cells are unreachable.
+budget: the heap holds at most that many cells. The heap's
+cells are pair cells (CONS), closure cells (LDF) and
+environment cells, one for each environment extension (DUM,
+AP, RAP). Allocating beyond the budget is a machine fault,
+never a silent stop — but allocation first triggers garbage
+collection (1.5), so the fault fires only when the cells still
+in use fill the heap. The default budget is 1300 cells.
 
 ### 1.3 Instructions (machine level)
 
@@ -59,6 +64,7 @@ this section fixes their meaning.
 - LDF c — push a closure of code c over the current environment.
   Costs 1 cell.
 - DUM — push the dummy placeholder onto the environment.
+  Costs 1 cell.
 - AP — the stack holds, from the top, a closure and below it the
   argument. Pop both; save (stack, environment, control) on the
   dump; continue with an empty stack, the closure's environment
@@ -104,15 +110,38 @@ stack underflow, applying a non-closure, and so on); the machine
 never fails with an unspecified error. Two budgets bound a run:
 the cell budget (1.2) and an optional step budget. Exceeding
 either is a fault. A run reports its outcome — the halted value
-or the fault — together with the steps taken and the cells
-allocated.
+or the fault — together with the steps taken and the number of
+heap cells in use when the machine halted.
 
 ### 1.5 Garbage collection
 
-To be specified by issue #13. The observable contract is already
-fixed by ADR 0002: collection is specified by its effect (a run
-that would exhaust the budget succeeds if enough cells are
-unreachable), never by internal heap layout.
+The heap is collected by a copying collector. Collection runs
+only at an allocation point, when the heap is full: the cells
+reachable from the machine's roots — the stack, the current
+environment, and the stacks and environments saved on the
+dump — are copied to a fresh heap, and the run continues in
+the compacted heap. Code lists are not roots: an LDC constant
+is a literal (1.3), so code never holds a heap reference.
+
+Collection is specified by its effect, never by internal heap
+layout (ADR 0002). Copying moves cells, so the address behind
+a pair or closure value may change at any allocation point;
+this is never observable as program semantics:
+
+- A run's outcome — its halted value or fault, and its step
+  count — is the same with collection as it would be with an
+  unbounded heap, except that a run whose live cells fill the
+  heap still faults with the cell budget fault (1.4).
+- Structural equality (EQ) compares the graphs reachable from
+  two values, not their addresses; two separately built lists
+  with equal components are equal.
+- The cell count a run reports is the number of cells in use
+  when the machine halted, after any collections.
+
+One write to the heap happens outside collection: RAP replaces
+the dummy in the head environment cell of the closure it
+applies (1.3), tying the recursive knot in place. No other
+instruction mutates a cell.
 
 ## 2. The functional assembly
 

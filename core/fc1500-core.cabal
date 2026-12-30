@@ -20,11 +20,14 @@ library
     import:          warnings
     exposed-modules:
         Fc1500,
+        Fc1500.Heap,
         Fc1500.Machine,
         Fc1500.Value
     hs-source-dirs:  src
     build-depends:
         base >= 4.19 && < 4.22,
+        containers >= 0.6 && < 0.8,
+        mtl >= 2.3 && < 2.4,
         text >= 2.0 && < 2.2
     default-language: GHC2021
 

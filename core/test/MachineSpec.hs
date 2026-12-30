@@ -5,6 +5,7 @@
 -- that produces them from text is issue #14.
 module MachineSpec (spec) where
 
+import Fc1500.Heap (ReadValue (..), readBack)
 import Fc1500.Machine
   ( Config (..),
     Fault (..),
@@ -12,7 +13,7 @@ import Fc1500.Machine
     defaultConfig,
     runMachine,
   )
-import Fc1500.Value (Instruction (..), Value (..))
+import Fc1500.Value (Addr (..), Instruction (..), Value (..))
 import Test.Hspec (Spec, describe, expectationFailure, it, shouldBe)
 
 -- | Run with the default configuration.
@@ -27,8 +28,56 @@ runWith = runMachine
 -- as a sentinel that no expectation in this suite uses, so a
 -- faulting program fails its test by mismatch, not by exception.
 haltedValue :: Outcome -> Value
-haltedValue (Halted value _ _) = value
+haltedValue (Halted value _ _ _) = value
 haltedValue (Faulted _) = VText "<faulted>"
+
+-- | waste = \state. if car state = 0 then 0 else
+-- waste (car state - 1, cons (car state) (cdr state)).
+-- It builds a list of the length given in the state pair's head
+-- and returns 0; once it has returned, every cell it allocated
+-- is unreachable. Inside waste the environment is
+-- [state, waste, ...]: index 0 is the state, index 1 the
+-- recursive closure; any further entries belong to the caller.
+wasteBody :: [Instruction]
+wasteBody =
+  [ Ld 0,
+    Car,
+    Ldc (VInt 0),
+    Eq,
+    Sel
+      [Ldc (VInt 0), Join]
+      [ Ld 0,
+        Cdr,
+        Ld 0,
+        Car,
+        Cons,
+        Ld 0,
+        Car,
+        Ldc (VInt 1),
+        Sub,
+        Cons,
+        Ld 1,
+        Ap,
+        Join
+      ],
+    Rtn
+  ]
+
+-- | Call waste with a list length, as a statement inside a body
+-- whose environment is [n, self]: the result (always 0) is left
+-- on the stack. The DUM for waste's own recursion stays on the
+-- environment after the call, so the caller's own indices shift
+-- by one for the rest of the body: n is at index 1 and self at
+-- index 2 after this sequence.
+wasteCall :: Int -> [Instruction]
+wasteCall listLength =
+  [ Dum,
+    Ldc VNil,
+    Ldc (VInt (toInteger listLength)),
+    Cons,
+    Ldf wasteBody,
+    Rap
+  ]
 
 spec :: Spec
 spec = do
@@ -98,8 +147,9 @@ spec = do
 
     it "evaluates a long tail-recursive countdown" $ do
       -- loop = \n. if n = 0 then 0 else loop (n - 1); loop 1000.
-      -- 1000 because each call allocates a cell and the default
-      -- budget is 1300 (SPEC 1.2); collection is issue #13.
+      -- Each open call's environment stays reachable from the
+      -- dump, so the live cells grow by one per call against the
+      -- default budget of 1300 (SPEC 1.2, 1.5).
       let loopBody =
             [ Ld 0,
               Ldc (VInt 0),
@@ -171,11 +221,106 @@ spec = do
         Faulted CellBudgetExhausted -> pure ()
         other -> expectationFailure ("expected CellBudgetExhausted, got " <> show other)
 
-    it "reports the steps taken and the cells allocated" $ do
+    it "reports the steps taken and the cells in use" $ do
       case run [Ldc (VInt 1), Ldc VNil, Cons, Stop] of
-        Halted _ steps cells -> do
+        Halted _ steps cells _ -> do
           steps `shouldBe` 4
           cells `shouldBe` 1
+        other -> expectationFailure ("expected a halt, got " <> show other)
+
+  describe "garbage collection" $ do
+    it "collects garbage under allocation pressure and continues" $ do
+      -- loop = \n. if n = 0 then 0 else waste 20 + loop (n - 1);
+      -- loop 40. Each waste call allocates some sixty cells that
+      -- are unreachable once it returns, so the run allocates
+      -- well over 2000 cells against the default budget of 1300
+      -- and only collection lets it finish (SPEC 1.5). After the
+      -- waste call the dummy it pushed is still on the
+      -- environment, so n is at index 1 and loop at index 2.
+      let loopBody =
+            [ Ld 0,
+              Ldc (VInt 0),
+              Eq,
+              Sel
+                [Ldc (VInt 0), Join]
+                ( wasteCall 20
+                    <> [ Ld 1,
+                         Ldc (VInt 1),
+                         Sub,
+                         Ld 2,
+                         Ap,
+                         Add,
+                         Join
+                       ]
+                ),
+              Rtn
+            ]
+          program = [Dum, Ldc (VInt 40), Ldf loopBody, Rap, Stop]
+      haltedValue (run program) `shouldBe` VInt 0
+
+    it "keeps the recursive knot alive across collections" $ do
+      -- fact = \n. if n = 0 then 1 else n * fact (n - 1), with a
+      -- waste 10 call at every level; fact 8 against a budget of
+      -- 200. The run allocates more than the budget while the
+      -- recursive closure's environment cycle is live the whole
+      -- time, so collection must copy the cycle, not break it.
+      let factBody =
+            [ Ld 0,
+              Ldc (VInt 0),
+              Eq,
+              Sel
+                [Ldc (VInt 1), Join]
+                ( [Ld 0]
+                    <> wasteCall 10
+                    <> [ Ld 1,
+                         Ldc (VInt 1),
+                         Sub,
+                         Ld 2,
+                         Ap,
+                         Add,
+                         Mul,
+                         Join
+                       ]
+                ),
+              Rtn
+            ]
+          program = [Dum, Ldc (VInt 8), Ldf factBody, Rap, Stop]
+          config = defaultConfig {configCellBudget = 200}
+      haltedValue (runWith config program) `shouldBe` VInt 40320
+
+    it "still faults when the live cells alone fill the heap" $ do
+      -- Two thousand pairs, all still on the stack and so all
+      -- reachable: collection cannot free any of them.
+      let oneCons = [Ldc (VInt 1), Ldc VNil, Cons]
+          program = concat (replicate 2000 oneCons) <> [Stop]
+      case run program of
+        Faulted CellBudgetExhausted -> pure ()
+        other -> expectationFailure ("expected CellBudgetExhausted, got " <> show other)
+
+    it "compares separately built lists as equal" $ do
+      -- EQ is structural (SPEC 1.5): two lists built by separate
+      -- CONS runs are equal though they share no cell.
+      let list12 = [Ldc VNil, Ldc (VInt 2), Cons, Ldc (VInt 1), Cons]
+      haltedValue (run (list12 <> list12 <> [Eq, Stop]))
+        `shouldBe` VBool True
+
+    it "reads a halted pair back as a tree" $ do
+      -- The list [1, 2, 3], built tail first as in the sum test.
+      -- A halted pair is a heap reference; the readback renders
+      -- it against the final heap (ADR 0006).
+      let list123 =
+            [ Ldc VNil,
+              Ldc (VInt 3),
+              Cons,
+              Ldc (VInt 2),
+              Cons,
+              Ldc (VInt 1),
+              Cons
+            ]
+      case run (list123 <> [Stop]) of
+        Halted value _ _ heap ->
+          readBack heap value
+            `shouldBe` RPair (RInt 1) (RPair (RInt 2) (RPair (RInt 3) RNil))
         other -> expectationFailure ("expected a halt, got " <> show other)
 
   describe "faults" $ do
@@ -200,7 +345,7 @@ spec = do
         other -> expectationFailure ("expected EnvironmentIndexOutOfRange, got " <> show other)
 
     it "faults on a non-literal LDC constant" $ do
-      case run [Ldc (VCons (VInt 1) VNil), Stop] of
+      case run [Ldc (VPair (Addr 0)), Stop] of
         Faulted (NonLiteralConstant _) -> pure ()
         other -> expectationFailure ("expected NonLiteralConstant, got " <> show other)
 
