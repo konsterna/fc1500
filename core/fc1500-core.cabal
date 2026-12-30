@@ -20,6 +20,7 @@ library
     import:          warnings
     exposed-modules:
         Fc1500,
+        Fc1500.Asm,
         Fc1500.Heap,
         Fc1500.Machine,
         Fc1500.Value
@@ -35,11 +36,14 @@ test-suite fc1500-core-test
     import:           warnings
     type:             exitcode-stdio-1.0
     main-is:          Main.hs
-    other-modules:    MachineSpec
+    other-modules:
+        AsmSpec,
+        MachineSpec
     hs-source-dirs:   test
     build-depends:
         base >= 4.19 && < 4.22,
         fc1500-core,
         hspec >= 2.11 && < 2.12,
+        QuickCheck >= 2.14 && < 2.20,
         text >= 2.0 && < 2.2
     default-language: GHC2021
