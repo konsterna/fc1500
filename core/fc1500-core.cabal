@@ -22,7 +22,9 @@ library
         Fc1500,
         Fc1500.Asm,
         Fc1500.Heap,
+        Fc1500.Lang,
         Fc1500.Machine,
+        Fc1500.Parse,
         Fc1500.Value,
         Fc1500.Vector
     hs-source-dirs:  src
@@ -53,6 +55,7 @@ test-suite fc1500-core-test
     other-modules:
         AsmSpec,
         MachineSpec,
+        ParseSpec,
         VectorSpec,
         VectorsSpec
     hs-source-dirs:   test
