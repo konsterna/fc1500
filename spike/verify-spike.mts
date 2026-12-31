@@ -19,10 +19,25 @@ import { fileURLToPath } from 'node:url';
 type PlaywrightModule = typeof import('playwright');
 
 const requireFromWeb = createRequire(new URL('../web/package.json', import.meta.url));
-// The one unavoidable assertion in this project: a CommonJS
-// bridge to a package installed in the sibling web/ tree, cast
-// to the package's own published types.
-const { chromium } = requireFromWeb('playwright') as PlaywrightModule;
+// A CommonJS bridge to a package installed in the sibling web/
+// tree: createRequire hands back an untyped value, so it is
+// narrowed to the package's own published types with a
+// structural check on the one member this script uses, instead
+// of a type assertion.
+const isPlaywrightModule = (value: unknown): value is PlaywrightModule =>
+  typeof value === 'object' &&
+  value !== null &&
+  'chromium' in value &&
+  typeof value.chromium === 'object' &&
+  value.chromium !== null &&
+  'launch' in value.chromium &&
+  typeof value.chromium.launch === 'function';
+
+const playwright: unknown = requireFromWeb('playwright');
+if (!isPlaywrightModule(playwright)) {
+  throw new Error('the playwright module does not have the expected shape');
+}
+const { chromium } = playwright;
 
 const distDir = fileURLToPath(new URL('../web/dist', import.meta.url));
 

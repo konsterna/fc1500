@@ -18,7 +18,23 @@ import { fileURLToPath } from 'node:url';
 type PlaywrightModule = typeof import('playwright');
 
 const requireFromWeb = createRequire(new URL('../web/package.json', import.meta.url));
-const { chromium } = requireFromWeb('playwright') as PlaywrightModule;
+// As in verify-spike.mts: the value createRequire hands back is
+// narrowed to the package's own published types with a
+// structural check, not a type assertion.
+const isPlaywrightModule = (value: unknown): value is PlaywrightModule =>
+  typeof value === 'object' &&
+  value !== null &&
+  'chromium' in value &&
+  typeof value.chromium === 'object' &&
+  value.chromium !== null &&
+  'launch' in value.chromium &&
+  typeof value.chromium.launch === 'function';
+
+const playwright: unknown = requireFromWeb('playwright');
+if (!isPlaywrightModule(playwright)) {
+  throw new Error('the playwright module does not have the expected shape');
+}
+const { chromium } = playwright;
 
 const distDir = fileURLToPath(new URL('../web/dist', import.meta.url));
 
