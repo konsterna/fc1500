@@ -56,3 +56,9 @@ with an invisible implementation.
   image). A wrapper would need its own versioning story and
   would hide the program from its owner; the source text is
   already a complete, human-readable format.
+
+## Amendment (2026-12-31)
+
+The language is renamed **FUNDAMENTAL** by ADR 0007. The text
+above is the original record of this decision; read FOUNDATION
+as FUNDAMENTAL throughout.

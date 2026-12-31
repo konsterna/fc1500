@@ -6,7 +6,7 @@ description:
     The pure Haskell core of the FLAT FC-1500: the reduction machine
     (SECD lineage) with its copying garbage collector, the functional
     assembler and disassembler, and the conformance vector runner.
-    The FOUNDATION compiler arrives in a later milestone.
+    The FUNDAMENTAL compiler arrives in a later milestone.
 license:            MIT
 author:             konsterna
 maintainer:         konsterna
