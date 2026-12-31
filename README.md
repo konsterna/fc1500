@@ -1,42 +1,20 @@
 # FLAT FC-1500
 
-A functional pocket computer: an emulator of a fictional pocket
-computer built around a reduction machine in the SECD lineage, the
-FUNDAMENTAL programming language that runs on it, and the functional
-assembly the language compiles to. The name FUNDAMENTAL expands, in
-the manner of BASIC, to Functional Definition And Mathematical
-Expression Notation Teaching Aid Language.
+A functional pocket computer: an emulator of a fictional pocket computer built around a reduction machine in the SECD lineage, the FUNDAMENTAL programming language that runs on it, and the functional assembly the language compiles to. The name FUNDAMENTAL expands, in the manner of BASIC, to Functional Definition And Mathematical Expression Notation Teaching Aid Language.
 
-The FC-1500 is an homage to the SHARP PC-1500 (1981): the form
-factor, the 26-character dot-matrix LCD, the keyboard layout and the
-mode keys are modelled on it. What is inside is different by
-design: there is no BASIC and no line-numbered procedure. A program
-is a set of definitions, and running a program is evaluating one
-expression.
+The FC-1500 is an homage to the SHARP PC-1500 (1981): the form factor, the 26-character dot-matrix LCD, the keyboard layout and the mode keys are modelled on it. What is inside is different by design: there is no BASIC and no line-numbered procedure. A program is a set of definitions, and running a program is evaluating one expression.
 
 ## Status
 
-Pre-1.0 scaffolding. The machine, the language and the file format
-are not implemented yet.
+Pre-1.0 scaffolding. The machine, the language and the file format are not implemented yet.
 
-> **CAUTION:** Until 1.0.0, the FUNDAMENTAL language specification,
-> the assembly specification and the program file format are
-> unstable and carry no compatibility guarantee. The implementation,
-> the language specification, the assembly specification and the
-> file format are versioned independently under SemVer; 1.0.0 is
-> the specification freeze.
+> **CAUTION:** Until 1.0.0, the FUNDAMENTAL language specification, the assembly specification and the program file format are unstable and carry no compatibility guarantee. The implementation, the language specification, the assembly specification and the file format are versioned independently under SemVer; 1.0.0 is the specification freeze.
 
 ## Repository layout
 
-- `core/` — the Haskell core: the reduction machine, the assembler
-  and disassembler, and the FUNDAMENTAL compiler. Pure logic, tested
-  natively with cabal.
-- `web/` — the TypeScript web shell: the device rendering (SVG body
-  and keys, Canvas LCD) and the inspector. A fully static site, no
-  backend.
-- `docs/` — the specifications. [docs/SPEC.md](docs/SPEC.md) is the
-  entry point; decisions are recorded as ADRs in
-  [docs/adr/](docs/adr/).
+- `core/` — the Haskell core: the reduction machine, the assembler and disassembler, and the FUNDAMENTAL compiler. Pure logic, tested natively with cabal.
+- `web/` — the TypeScript web shell: the device rendering (SVG body and keys, Canvas LCD) and the inspector. A fully static site, no backend.
+- `docs/` — the specifications. [docs/SPEC.md](docs/SPEC.md) is the entry point; decisions are recorded as ADRs in [docs/adr/](docs/adr/).
 
 ## Development
 
@@ -57,10 +35,7 @@ pnpm verify
 pnpm dev
 ```
 
-The Haskell core also compiles to JavaScript with GHC's
-JavaScript backend. The toolchain spike in [spike/](spike/)
-proves that route end to end in a browser; see its README for
-the exact build and verification steps.
+The Haskell core also compiles to JavaScript with GHC's JavaScript backend. The toolchain spike in [spike/](spike/) proves that route end to end in a browser; see its README for the exact build and verification steps.
 
 ## License
 

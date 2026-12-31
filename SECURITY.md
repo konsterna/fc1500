@@ -1,7 +1,6 @@
 # Security policy
 
-To report a vulnerability, use GitHub's private vulnerability
-reporting for this repository:
+To report a vulnerability, use GitHub's private vulnerability reporting for this repository:
 
 https://github.com/konsterna/fc1500/security/advisories/new
 
