@@ -3,6 +3,7 @@
 module Main (main) where
 
 import AsmSpec qualified
+import CompileSpec qualified
 import Fc1500 (machineName)
 import MachineSpec qualified
 import ParseSpec qualified
@@ -18,6 +19,7 @@ main =
         machineName `shouldBe` "FLAT FC-1500"
     MachineSpec.spec
     AsmSpec.spec
+    CompileSpec.spec
     ParseSpec.spec
     VectorSpec.spec
     VectorsSpec.spec
