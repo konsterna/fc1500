@@ -32,12 +32,18 @@ export default tseslint.config(
       '@typescript-eslint/await-thenable': 'error', '@typescript-eslint/only-throw-error': 'error', 'no-console': 'error'
     }
   },
+  // Test files (carve-out conditions: ADR 0008): assertions fail
+  // by throwing, and fixtures are built by incremental mutation
+  // before the pure subject under test is invoked, so the two
+  // functional rules that ban exactly those mechanics are off.
+  // The full type-checked rule set still applies to test files.
   { files: ['**/*.test.ts', '**/*.spec.ts'], rules: { 'functional/no-throw-statements': 'off', 'functional/immutable-data': 'off' } },
-  // src/main.ts is the imperative shell: the canvas 2D context is
-  // stateful by specification (fillStyle and globalAlpha are
-  // properties, not methods), so immutable-data cannot apply to
-  // it. Every other strict rule still applies to the shell, and
-  // all logic lives in the pure modules this rule does cover.
+  // src/main.ts is the imperative shell (carve-out conditions:
+  // ADR 0008): the canvas 2D context is stateful by specification
+  // (fillStyle and globalAlpha are properties, not methods), so
+  // immutable-data cannot apply to it. Every other strict rule
+  // still applies to the shell, and all logic lives in the pure
+  // modules this rule does cover.
   { files: ['src/main.ts'], rules: { 'functional/immutable-data': 'off' } },
   { ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs', 'public/**'] }
 );
