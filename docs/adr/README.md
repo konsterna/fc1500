@@ -9,3 +9,4 @@ Hard-to-reverse or surprising decisions are recorded here, one decision per file
 - [0005](0005-independent-versioning.md) - Four independent SemVer streams; 1.0.0 is the specification freeze
 - [0006](0006-explicit-heap.md) - The machine has an explicit heap; pair and closure values are references
 - [0007](0007-language-name.md) - The built-in language is named FUNDAMENTAL
+- [0008](0008-lint-carve-outs.md) - Lint rule carve-outs live in the configuration, with their rationale
