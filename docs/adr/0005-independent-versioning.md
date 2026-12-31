@@ -23,3 +23,13 @@ A single version number for the repository would force false choices: freezing t
 
 - One repository version. Simple, and wrong in both directions: it would either hold the implementation hostage to the specifications or silently break the specifications' promises when the implementation ships.
 - Calendar versioning or date-stamped specifications. The numbers must express compatibility, not chronology; SemVer is the vocabulary the audiences already read.
+
+## Amendment (2026-12-31): exception record
+
+The shared releasing rule in konsterna/muse-dev-rules states that the version in the package manifest, the git tag, and the package name must agree. This project's four-stream versioning is a recorded exception to that rule, kept deliberately:
+
+- **Reason.** The four streams have different audiences and change for different reasons (the Decision above); a single number would misstate at least three of them.
+- **How the rule is met for the implementation stream.** Milestone names are the implementation stream's versions (the Decision above) and the release tag names the milestone, so the manifests track the implementation stream: core/fc1500-core.cabal and web/package.json carry the current implementation version. They lagged at 0.1.0 while the implementation stream stood at 0.2.0; the change that adds this record corrects them.
+- **Mitigation.** The SPEC header records the current version of every stream, so a reader can map a release to the stream versions it contains, and release notes state which streams a release moves.
+- **Owner.** The repository owner.
+- **Review trigger.** The exception is re-examined at the 1.0.0 specification freeze, when every stream reaches a compatibility-bearing version.

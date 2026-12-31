@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               fc1500-core
-version:            0.1.0
+version:            0.2.0
 synopsis:           Core of the FLAT FC-1500 functional pocket computer
 description:
     The pure Haskell core of the FLAT FC-1500: the reduction machine
