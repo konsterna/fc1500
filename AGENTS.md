@@ -47,7 +47,7 @@ disagreement is a bug to fix in the same change.
   [docs/SPEC.md](docs/SPEC.md); a hard-to-reverse or surprising
   decision gets an ADR in [docs/adr/](docs/adr/) in the same
   change.
-- **Versioning.** The implementation, the FOUNDATION language
+- **Versioning.** The implementation, the FUNDAMENTAL language
   specification, the assembly specification and the file format
   are versioned independently under SemVer. Until 1.0.0 (the
   specification freeze) none of them carries a compatibility

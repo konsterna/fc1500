@@ -2,8 +2,10 @@
 
 A functional pocket computer: an emulator of a fictional pocket
 computer built around a reduction machine in the SECD lineage, the
-FOUNDATION programming language that runs on it, and the functional
-assembly the language compiles to.
+FUNDAMENTAL programming language that runs on it, and the functional
+assembly the language compiles to. The name FUNDAMENTAL expands, in
+the manner of BASIC, to Functional Definition And Mathematical
+Expression Notation Teaching Aid Language.
 
 The FC-1500 is an homage to the SHARP PC-1500 (1981): the form
 factor, the 26-character dot-matrix LCD, the keyboard layout and the
@@ -17,7 +19,7 @@ expression.
 Pre-1.0 scaffolding. The machine, the language and the file format
 are not implemented yet.
 
-> **CAUTION:** Until 1.0.0, the FOUNDATION language specification,
+> **CAUTION:** Until 1.0.0, the FUNDAMENTAL language specification,
 > the assembly specification and the program file format are
 > unstable and carry no compatibility guarantee. The implementation,
 > the language specification, the assembly specification and the
@@ -27,7 +29,7 @@ are not implemented yet.
 ## Repository layout
 
 - `core/` — the Haskell core: the reduction machine, the assembler
-  and disassembler, and the FOUNDATION compiler. Pure logic, tested
+  and disassembler, and the FUNDAMENTAL compiler. Pure logic, tested
   natively with cabal.
 - `web/` — the TypeScript web shell: the device rendering (SVG body
   and keys, Canvas LCD) and the inspector. A fully static site, no

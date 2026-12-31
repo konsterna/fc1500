@@ -1,7 +1,7 @@
 # FC-1500 specification
 
 This document is the entry point for the specifications of the
-FLAT FC-1500, the FOUNDATION language, the functional assembly and
+FLAT FC-1500, the FUNDAMENTAL language, the functional assembly and
 the program file format.
 
 Status: skeleton. The sections below are placeholders; each is
@@ -10,7 +10,7 @@ that depends on it.
 
 The founding decisions behind this specification are recorded as
 ADRs: the product name and homage (ADR 0001), the SECD machine
-(ADR 0002), the role of FOUNDATION and the file format (ADR 0003),
+(ADR 0002), the role of FUNDAMENTAL and the file format (ADR 0003),
 the rendering split (ADR 0004), and the independent versioning of
 the implementation, this specification's language and assembly
 parts, and the file format (ADR 0005).
@@ -147,7 +147,7 @@ instruction mutates a cell.
 
 The functional assembly is the machine's text form. It is what
 a programmer reads in a listing, what the conformance vectors
-are written in, and what FOUNDATION (section 3)
+are written in, and what FUNDAMENTAL (section 3)
 compiles to. The machine of section 1 works on instruction
 data; this section fixes how that data is written and read as
 text, and the contract between the assembler, which parses
@@ -437,7 +437,10 @@ the argument — here the list — must be pushed after the DUM
 and before the LDF, and the environment the closure captures
 at the LDF already holds the dummy.
 
-## 3. The FOUNDATION language
+## 3. The FUNDAMENTAL language
+
+FUNDAMENTAL: Functional Definition And Mathematical Expression
+Notation Teaching Aid Language.
 
 Placeholder. Expressions, conditional expressions, recursive
 definitions, list operations, numbers and strings, and the
@@ -446,7 +449,7 @@ milestone 0.3.0, completed in 0.6.0.
 
 ## 4. The program file format
 
-Placeholder. The file format is FOUNDATION source text itself,
+Placeholder. The file format is FUNDAMENTAL source text itself,
 imported and exported verbatim. Owner: milestone 0.5.0.
 
 ## 5. The device
