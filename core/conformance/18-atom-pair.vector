@@ -1,0 +1,11 @@
+; ATOM is false of a pair.
+name: atom-pair
+expect: halt false
+steps: 5
+cells: 1
+
+LDC nil
+LDC 1
+CONS
+ATOM
+STOP

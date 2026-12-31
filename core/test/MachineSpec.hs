@@ -94,6 +94,12 @@ spec = do
       haltedValue (run [Ldc (VInt (-7)), Ldc (VInt 2), Div, Stop])
         `shouldBe` VInt (-4)
 
+    it "takes the remainder of floor division" $ do
+      haltedValue (run [Ldc (VInt (-7)), Ldc (VInt 2), Rem, Stop])
+        `shouldBe` VInt 1
+      haltedValue (run [Ldc (VInt 7), Ldc (VInt (-2)), Rem, Stop])
+        `shouldBe` VInt (-1)
+
     it "compares integers" $ do
       haltedValue (run [Ldc (VInt 3), Ldc (VInt 4), Lt, Stop])
         `shouldBe` VBool True

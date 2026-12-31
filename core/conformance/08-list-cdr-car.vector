@@ -1,0 +1,16 @@
+; CDR then CAR projects the second element.
+name: list-cdr-car
+expect: halt 2
+steps: 10
+cells: 3
+
+LDC nil
+LDC 3
+CONS
+LDC 2
+CONS
+LDC 1
+CONS
+CDR
+CAR
+STOP

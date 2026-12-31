@@ -1,0 +1,8 @@
+; Division by zero is a named fault (SPEC 1.4).
+name: fault-div-zero
+expect: fault DivisionByZero
+
+LDC 1
+LDC 0
+DIV
+STOP

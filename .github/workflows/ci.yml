@@ -35,6 +35,9 @@ jobs:
       - name: Run the test suite
         run: cabal test all --test-show-details=direct
 
+      - name: Run the conformance vectors
+        run: cabal run fc1500-vectors -- conformance
+
       # HLint is installed from the official release tarball, with
       # the download verified against a pinned SHA-256, never from
       # an unpinned package source.

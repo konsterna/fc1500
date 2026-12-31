@@ -1,0 +1,11 @@
+; The deeper stack value is the left operand (SPEC 2.4):
+; this is 3 - 10, not 10 - 3.
+name: arith-sub-order
+expect: halt -7
+steps: 4
+cells: 0
+
+LDC 3
+LDC 10
+SUB
+STOP

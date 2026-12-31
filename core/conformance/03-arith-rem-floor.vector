@@ -1,0 +1,11 @@
+; REM is the remainder of floor division (SPEC 1.3), so it
+; takes the divisor's sign: -7 = 2 * -4 + 1.
+name: arith-rem-floor
+expect: halt 1
+steps: 4
+cells: 0
+
+LDC -7
+LDC 2
+REM
+STOP

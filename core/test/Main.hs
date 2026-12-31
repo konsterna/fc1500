@@ -6,6 +6,8 @@ import AsmSpec qualified
 import Fc1500 (machineName)
 import MachineSpec qualified
 import Test.Hspec (describe, hspec, it, shouldBe)
+import VectorSpec qualified
+import VectorsSpec qualified
 
 main :: IO ()
 main =
@@ -15,3 +17,5 @@ main =
         machineName `shouldBe` "FLAT FC-1500"
     MachineSpec.spec
     AsmSpec.spec
+    VectorSpec.spec
+    VectorsSpec.spec

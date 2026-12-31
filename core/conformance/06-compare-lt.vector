@@ -1,0 +1,10 @@
+; LT compares two integers, the deeper one on the left.
+name: compare-lt
+expect: halt true
+steps: 4
+cells: 0
+
+LDC 3
+LDC 4
+LT
+STOP

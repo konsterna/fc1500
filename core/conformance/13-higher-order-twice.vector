@@ -1,0 +1,33 @@
+; Higher-order application: twice takes a function and
+; returns a function that applies it twice; twice inc 10 is
+; 12. Cells: three closure cells (inc, twice, and the
+; returned inner closure) and one environment cell per AP.
+name: higher-order-twice
+expect: halt 12
+steps: 22
+cells: 7
+
+LDC 10
+LDF inc
+LDF twice
+AP
+AP
+STOP
+
+inc:
+  LD 0
+  LDC 1
+  ADD
+  RTN
+
+twice:
+  LDF inner
+  RTN
+
+inner:
+  LD 0
+  LD 1
+  AP
+  LD 1
+  AP
+  RTN

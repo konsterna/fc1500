@@ -1,0 +1,17 @@
+; An unbounded recursion against a step budget of 50 ends
+; in the step budget fault (SPEC 1.4).
+name: fault-step-budget
+expect: fault StepBudgetExhausted
+step-budget: 50
+
+DUM
+LDC 0
+LDF loop
+RAP
+STOP
+
+loop:
+  LD 0
+  LD 1
+  AP
+  RTN

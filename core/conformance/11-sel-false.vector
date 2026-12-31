@@ -1,0 +1,19 @@
+; SEL takes the second branch on false.
+name: sel-false
+expect: halt 0
+steps: 7
+cells: 0
+
+LDC 5
+LDC 6
+EQ
+SEL then else
+STOP
+
+then:
+  LDC 1
+  JOIN
+
+else:
+  LDC 0
+  JOIN

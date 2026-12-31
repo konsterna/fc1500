@@ -1,0 +1,39 @@
+; The list sum of SPEC 2.7. The body costs 12 steps per
+; list element plus 6 for the empty list: 10 + 3 * 12 + 6 +
+; 1 = 53 steps.
+name: list-sum
+expect: halt 6
+steps: 53
+cells: 9
+
+DUM
+LDC nil
+LDC 3
+CONS
+LDC 2
+CONS
+LDC 1
+CONS
+LDF sum
+RAP
+STOP
+
+sum:
+  LD 0
+  ATOM
+  SEL empty rest
+  RTN
+
+empty:
+  LDC 0
+  JOIN
+
+rest:
+  LD 0
+  CDR
+  LD 1
+  AP
+  LD 0
+  CAR
+  ADD
+  JOIN

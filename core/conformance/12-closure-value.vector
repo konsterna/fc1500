@@ -1,0 +1,13 @@
+; A closure is a value: a program may halt with one, and the
+; expectation names it opaquely (SPEC 6.2).
+name: closure-value
+expect: halt <closure>
+steps: 2
+cells: 1
+
+LDF body
+STOP
+
+body:
+  LD 0
+  RTN

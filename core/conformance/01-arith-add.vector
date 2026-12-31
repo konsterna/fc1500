@@ -1,0 +1,11 @@
+; Addition, and the step accounting of SPEC 1: every executed
+; instruction is one step, STOP included.
+name: arith-add
+expect: halt 42
+steps: 4
+cells: 0
+
+LDC 40
+LDC 2
+ADD
+STOP

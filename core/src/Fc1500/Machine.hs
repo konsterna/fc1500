@@ -613,6 +613,6 @@ applyIntegerOp op left right =
       | otherwise -> Right (VInt (left `div` right))
     RemOp
       | right == 0 -> Left DivisionByZero
-      | otherwise -> Right (VInt (left `rem` right))
+      | otherwise -> Right (VInt (left `mod` right))
     LtOp -> Right (VBool (left < right))
     GtOp -> Right (VBool (left > right))
