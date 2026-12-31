@@ -1,7 +1,7 @@
 /**
  * The device body as an SVG string: pure markup generation, no
  * DOM. ADR 0004 puts the body and keys in SVG (crisp at any
- * size, keys as real labelled elements) and the LCD on canvas;
+ * size, keys as real labeled elements) and the LCD on canvas;
  * this module generates the SVG half. The LCD is a window in
  * the body: the shell positions the canvas over LCD_WINDOW.
  */

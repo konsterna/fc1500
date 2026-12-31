@@ -94,7 +94,7 @@ assemble text = do
 -- Parsing: lines into blocks of raw instructions.
 
 -- | Split a program text into the main block's raw
--- instructions and the labelled blocks, in reading order.
+-- instructions and the labeled blocks, in reading order.
 parseBlocks ::
   Text ->
   Either AsmError ([RawInstruction], Map Text [RawInstruction])
@@ -417,12 +417,12 @@ disassemble code = do
   pure (renderProgram code blocks)
 
 -- | The labeller's state: which code lists already have a
--- label, the labelled blocks in assignment order, the next
+-- label, the labeled blocks in assignment order, the next
 -- label number, and the blocks whose own instructions have
 -- not been traversed yet.
 data LabelState = LabelState
   { labelOf :: [(Code, Text)],
-    labelledBlocks :: [(Text, Code)],
+    labeledBlocks :: [(Text, Code)],
     nextLabel :: Int,
     pendingBlocks :: [Code]
   }
@@ -436,7 +436,7 @@ assignLabels code = do
     execStateT
       (traverseCode code >> drainQueue)
       (LabelState [] [] 1 [])
-  pure (labelledBlocks final)
+  pure (labeledBlocks final)
   where
     drainQueue = do
       pending <- gets pendingBlocks
@@ -466,14 +466,14 @@ assignLabels code = do
             ( \working ->
                 working
                   { labelOf = (body, name) : labelOf working,
-                    labelledBlocks =
-                      labelledBlocks working <> [(name, body)],
+                    labeledBlocks =
+                      labeledBlocks working <> [(name, body)],
                     nextLabel = number + 1,
                     pendingBlocks = pendingBlocks working <> [body]
                   }
             )
 
--- | Render a program with its labelled blocks in canonical
+-- | Render a program with its labeled blocks in canonical
 -- form: the main block first, then each block in assignment
 -- order, preceded by a blank line and its header, its
 -- instructions indented by two spaces.

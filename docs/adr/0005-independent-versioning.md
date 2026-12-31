@@ -10,7 +10,7 @@ A single version number for the repository would force false choices: freezing t
 
 ## Decision
 
-- Four artefacts are versioned independently, each under Semantic Versioning:
+- Four artifacts are versioned independently, each under Semantic Versioning:
   - the **implementation** (the emulator and tools as shipped);
   - the **FOUNDATION language specification** (SPEC section 3);
   - the **assembly specification** (SPEC section 2, including the machine definition in section 1);

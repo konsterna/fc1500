@@ -1,6 +1,6 @@
 -- | The SECD machine core (SPEC section 1): a pure step function
 -- over an explicit machine state, with the step counter and the
--- heap cell budget as specified behaviour. The heap is explicit
+-- heap cell budget as specified behavior. The heap is explicit
 -- (ADR 0006) and a copying garbage collector (SPEC 1.5) runs at
 -- allocation points when the heap is full.
 module Fc1500.Machine
