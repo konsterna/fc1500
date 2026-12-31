@@ -1,0 +1,19 @@
+; EQ is structural (SPEC 1.5): two separately built lists
+; with equal components are equal.
+name: list-eq
+expect: halt true
+steps: 12
+cells: 4
+
+LDC nil
+LDC 2
+CONS
+LDC 1
+CONS
+LDC nil
+LDC 2
+CONS
+LDC 1
+CONS
+EQ
+STOP

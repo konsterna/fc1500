@@ -1,0 +1,11 @@
+; DIV is floor division (SPEC 1.3): -7 divided by 2 is -4,
+; not the -3 that truncation would give.
+name: arith-div-floor
+expect: halt -4
+steps: 4
+cells: 0
+
+LDC -7
+LDC 2
+DIV
+STOP

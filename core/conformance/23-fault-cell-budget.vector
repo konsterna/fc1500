@@ -1,0 +1,29 @@
+; A live list that outgrows a cell budget of 5: the sixth
+; CONS collects, finds the five live cells filling the heap,
+; and faults (SPEC 1.2).
+name: fault-cell-budget
+expect: fault CellBudgetExhausted
+cell-budget: 5
+
+LDC nil
+LDC 1
+CONS
+LDC 2
+CONS
+LDC 3
+CONS
+LDC 4
+CONS
+LDC 5
+CONS
+LDC 6
+CONS
+LDC 7
+CONS
+LDC 8
+CONS
+LDC 9
+CONS
+LDC 10
+CONS
+STOP

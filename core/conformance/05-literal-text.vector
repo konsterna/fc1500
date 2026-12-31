@@ -1,0 +1,8 @@
+; A text literal halts as itself.
+name: literal-text
+expect: halt "flat"
+steps: 2
+cells: 0
+
+LDC "flat"
+STOP

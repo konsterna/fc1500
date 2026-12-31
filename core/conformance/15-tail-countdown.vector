@@ -1,0 +1,34 @@
+; A tail-recursive loop: the recursive AP is the last
+; computation of its branch. The machine has no tail-call
+; optimization - each level still costs its frame - and the
+; vector pins the true cost: the body is 11 steps per level
+; plus 7 at the base.
+name: tail-countdown
+expect: halt 0
+steps: 122
+cells: 13
+
+DUM
+LDC 10
+LDF loop
+RAP
+STOP
+
+loop:
+  LD 0
+  LDC 0
+  EQ
+  SEL done recurse
+  RTN
+
+done:
+  LDC 0
+  JOIN
+
+recurse:
+  LD 0
+  LDC 1
+  SUB
+  LD 1
+  AP
+  JOIN

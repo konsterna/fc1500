@@ -1,0 +1,20 @@
+; SEL takes the first branch on true; the branch ends with
+; JOIN, which resumes at the STOP after the SEL.
+name: sel-true
+expect: halt 1
+steps: 7
+cells: 0
+
+LDC 5
+LDC 5
+EQ
+SEL then else
+STOP
+
+then:
+  LDC 1
+  JOIN
+
+else:
+  LDC 0
+  JOIN

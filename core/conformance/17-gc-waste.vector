@@ -1,0 +1,53 @@
+; Garbage collection under pressure (SPEC 1.5): each loop
+; level builds a five-pair list inside a waste call and
+; discards it, allocating some 80 cells against a budget of
+; 40. Only collection lets the run finish. The body costs
+; 28 steps per level plus 7 at the base.
+name: gc-waste
+expect: halt 42
+steps: 292
+cell-budget: 40
+
+DUM
+LDC 10
+LDF loop
+RAP
+STOP
+
+loop:
+  LD 0
+  LDC 0
+  EQ
+  SEL done work
+  RTN
+
+done:
+  LDC 42
+  JOIN
+
+work:
+  LDC 0
+  LDF waste
+  AP
+  LD 0
+  LDC 1
+  SUB
+  LD 1
+  AP
+  ADD
+  JOIN
+
+waste:
+  LDC nil
+  LDC 1
+  CONS
+  LDC 2
+  CONS
+  LDC 3
+  CONS
+  LDC 4
+  CONS
+  LDC 5
+  CONS
+  LDC 0
+  RTN

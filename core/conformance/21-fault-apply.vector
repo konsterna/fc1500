@@ -1,0 +1,8 @@
+; Applying a non-closure faults.
+name: fault-apply
+expect: fault AppliedNonClosure
+
+LDC 5
+LDC 6
+AP
+STOP

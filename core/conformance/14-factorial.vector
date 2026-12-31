@@ -1,0 +1,36 @@
+; Recursion through DUM and RAP (SPEC 2.7). The body costs
+; 13 steps per recursive level plus 7 at the base, so the
+; run is 4 + 5 * 13 + 7 + 1 = 77 steps; the cells are the
+; dummy, the closure, the RAP environment and five AP
+; environments.
+name: factorial
+expect: halt 120
+steps: 77
+cells: 8
+
+DUM
+LDC 5
+LDF fact
+RAP
+STOP
+
+fact:
+  LD 0
+  LDC 0
+  EQ
+  SEL done recurse
+  RTN
+
+done:
+  LDC 1
+  JOIN
+
+recurse:
+  LD 0
+  LD 0
+  LDC 1
+  SUB
+  LD 1
+  AP
+  MUL
+  JOIN

@@ -1,0 +1,8 @@
+; CAR of a non-pair faults, naming the constructor only:
+; the payload carries the offending value (SPEC 6.2).
+name: fault-car
+expect: fault CarOfNonPair
+
+LDC 5
+CAR
+STOP

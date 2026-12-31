@@ -129,7 +129,7 @@ spec = do
     it "assembles the disassembly of a generated program back to the program"
       propertyRoundTrip
 
-    it "canonicalises its own canonical form"
+    it "canonicalizes its own canonical form"
       propertyCanonical
 
 -- | The factorial listing of SPEC 2.7, verbatim.
