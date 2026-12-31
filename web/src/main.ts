@@ -7,7 +7,7 @@ import './style.css';
  * The imperative shell: DOM wiring only. It mounts the SVG
  * device mock, overlays the LCD canvas on the SVG's LCD window,
  * and runs the spike's persistence cycle - all dots on, then
- * fading - on requestAnimationFrame. All behaviour that means
+ * fading - on requestAnimationFrame. All behavior that means
  * something lives in the pure modules (status, device, lcd).
  * The canvas 2D context is stateful by specification (fillStyle,
  * globalAlpha are properties, not methods), which is why the

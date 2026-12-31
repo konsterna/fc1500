@@ -12,7 +12,7 @@ One rendering technology for all three would compromise at least one of them.
 
 - **The LCD is drawn on a Canvas.** Dots are pixels, redrawn wholesale per frame; Canvas gives exact dot geometry and cheap full redraws without a thousand DOM nodes.
 - **The plotter output is drawn on a Canvas**, for the same reason: it is a drawing surface (expression trees, traces, plotted curves), not a document.
-- **The body and the keys are SVG.** Vector geometry keeps the device crisp at any scale, and each key is a real element: focusable, labelled, and operable from the keyboard, with pointer events per key.
+- **The body and the keys are SVG.** Vector geometry keeps the device crisp at any scale, and each key is a real element: focusable, labeled, and operable from the keyboard, with pointer events per key.
 - Text that is not part of the device fiction (the inspector panel, controls, documentation) is ordinary HTML, outside both.
 
 ## Rejected

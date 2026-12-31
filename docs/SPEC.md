@@ -8,7 +8,7 @@ The founding decisions behind this specification are recorded as ADRs: the produ
 
 ## 1. The machine
 
-The reduction machine is in the SECD lineage (ADR 0002): four registers — a value stack S, a flat environment E, a control list C of instructions, and a dump D of saved frames — advanced by a pure step function. Evaluation is strict (call by value). Two counters are part of the specified behaviour, not an implementation detail: the reduction step counter, and the heap cell counter below.
+The reduction machine is in the SECD lineage (ADR 0002): four registers — a value stack S, a flat environment E, a control list C of instructions, and a dump D of saved frames — advanced by a pure step function. Evaluation is strict (call by value). Two counters are part of the specified behavior, not an implementation detail: the reduction step counter, and the heap cell counter below.
 
 ### 1.1 Values
 
@@ -63,7 +63,7 @@ One write to the heap happens outside collection: RAP replaces the dummy in the 
 
 The functional assembly is the machine's text form. It is what a programmer reads in a listing, what the conformance vectors are written in, and what FUNDAMENTAL (section 3) compiles to. The machine of section 1 works on instruction data; this section fixes how that data is written and read as text, and the contract between the assembler, which parses text into instructions, and the disassembler, which prints instructions as text.
 
-The format is line-oriented — one instruction per line — in keeping with the machine it belongs to: a listing must survive a 26-character display and a printer listing, and a program is entered and edited line by line. Nested code (closure bodies and SEL branches) is not written inline in parentheses; it is written as labelled blocks elsewhere in the text and referred to by name (2.3). The price is a symbol table; the gain is that no line needs to nest, and a block used twice is written once.
+The format is line-oriented — one instruction per line — in keeping with the machine it belongs to: a listing must survive a 26-character display and a printer listing, and a program is entered and edited line by line. Nested code (closure bodies and SEL branches) is not written inline in parentheses; it is written as labeled blocks elsewhere in the text and referred to by name (2.3). The price is a symbol table; the gain is that no line needs to nest, and a block used twice is written once.
 
 ### 2.1 Lexical structure
 
