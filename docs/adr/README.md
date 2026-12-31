@@ -10,3 +10,4 @@ Hard-to-reverse or surprising decisions are recorded here, one decision per file
 - [0006](0006-explicit-heap.md) - The machine has an explicit heap; pair and closure values are references
 - [0007](0007-language-name.md) - The built-in language is named FUNDAMENTAL
 - [0008](0008-lint-carve-outs.md) - Lint rule carve-outs live in the configuration, with their rationale
+- [0009](0009-dictionary-passing.md) - The compiler passes the dictionary explicitly and curries definition calls

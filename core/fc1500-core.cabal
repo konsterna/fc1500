@@ -21,6 +21,7 @@ library
     exposed-modules:
         Fc1500,
         Fc1500.Asm,
+        Fc1500.Compile,
         Fc1500.Heap,
         Fc1500.Lang,
         Fc1500.Machine,
@@ -54,6 +55,7 @@ test-suite fc1500-core-test
     main-is:          Main.hs
     other-modules:
         AsmSpec,
+        CompileSpec,
         MachineSpec,
         ParseSpec,
         VectorSpec,

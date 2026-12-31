@@ -330,7 +330,7 @@ From loosest to tightest binding, the operators are: OR; AND; NOT; the compariso
 
 The language's values are the machine's values (1.1): integers, booleans, texts, nil, pairs and closures. A list is nil, or a pair whose second component is a list. The list operations are built into the language, and are the machine's list instructions under language names:
 
-- CONS(X, XS) is the pair of X and XS (the machine's CONS, 1.3). A list is built by CONS onto NIL: CONS(1, CONS(2, NIL)) is the list whose elements are 1 and 2.
+- CONS(X, XS) is the pair of X and XS (the machine's CONS, 1.3): the machine's CONS pairs the value on top of the stack with the value below it, so the XS expression is evaluated before the X expression. A list is built by CONS onto NIL: CONS(1, CONS(2, NIL)) is the list whose elements are 1 and 2.
 - HEAD(XS) is the first component of the pair XS (the machine's CAR). HEAD of nil, or of any value that is not a pair, is a machine fault.
 - TAIL(XS) is the second component of the pair XS (the machine's CDR), with the same fault rule.
 
