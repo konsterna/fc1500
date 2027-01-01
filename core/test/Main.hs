@@ -8,6 +8,7 @@ import Fc1500 (machineName)
 import MachineSpec qualified
 import ParseSpec qualified
 import PreludeSpec qualified
+import SamplesSpec qualified
 import Test.Hspec (describe, hspec, it, shouldBe)
 import VectorSpec qualified
 import VectorsSpec qualified
@@ -23,5 +24,6 @@ main =
     CompileSpec.spec
     ParseSpec.spec
     PreludeSpec.spec
+    SamplesSpec.spec
     VectorSpec.spec
     VectorsSpec.spec
