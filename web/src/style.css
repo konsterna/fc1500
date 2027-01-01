@@ -7,7 +7,7 @@ body {
 
 .device {
   position: relative;
-  max-width: 760px;
+  max-width: 1170px;
 }
 
 .device svg {
@@ -26,27 +26,34 @@ body {
 
 .device .panel-note {
   fill: #b8ab98;
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: 0.18em;
 }
 
 .device .brand {
   fill: #e8e2d6;
-  font-size: 20px;
+  font-size: 30px;
   font-weight: 700;
   letter-spacing: 0.1em;
 }
 
 .device .model {
   fill: #e8e2d6;
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 600;
 }
 
 .device .model-sub {
   fill: #b8ab98;
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.3em;
+}
+
+.device .legend {
+  fill: #93392a;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .device .bezel {
@@ -57,13 +64,17 @@ body {
   fill: #9aa578;
 }
 
+.device .key {
+  cursor: pointer;
+}
+
 .device .key rect {
   fill: #26221f;
 }
 
 .device .key text {
   fill: #f2f0eb;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -77,4 +88,29 @@ body {
 
 .device .key.light text {
   fill: #24262a;
+}
+
+.device .key.orange rect {
+  fill: #cf7425;
+}
+
+.device .key.red rect {
+  fill: #b3372c;
+}
+
+.device .key.pressed {
+  transform: translateY(1px);
+}
+
+.device .key.pressed rect {
+  filter: brightness(0.7);
+}
+
+.device .key:focus {
+  outline: none;
+}
+
+.device .key:focus rect {
+  stroke: #2f6fdd;
+  stroke-width: 2.5;
 }

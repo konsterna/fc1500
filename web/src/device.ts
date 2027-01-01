@@ -4,72 +4,318 @@
  * size, keys as real labeled elements) and the LCD on canvas;
  * this module generates the SVG half. The LCD is a window in
  * the body: the shell positions the canvas over LCD_WINDOW.
+ *
+ * The keyboard is the export SHARP PC-1500's, transcribed key
+ * by key (ADR 0010): 65 keys - the 64 matrix keys of the
+ * service manual plus ON/BREAK outside the matrix. Every key
+ * is a focusable button; the character and named keys also
+ * answer to their physical counterparts (physicalKeys, keyed
+ * by KeyboardEvent.key), and the rest are pointer and focus
+ * keys. What a key does arrives with the modes (#22); this
+ * module only says where the keys are and how they read.
  */
 
 /** Geometry of the LCD window inside the SVG viewBox. */
 export const LCD_WINDOW = {
-  x: 52,
-  y: 61,
-  width: 500,
-  height: 22,
+  x: 124,
+  y: 80,
+  width: 700,
+  height: 32,
 } as const;
 
-/** The viewBox the whole device is drawn in. */
-export const VIEW_BOX = { width: 760, height: 380 } as const;
+/** The viewBox the whole device is drawn in: the body's 195 by 86 millimeters at six units per millimeter. */
+export const VIEW_BOX = { width: 1170, height: 516 } as const;
 
-type KeyTone = 'dark' | 'light';
+/** The printed tone of a key top on the reference machine. */
+export type KeyTone = 'dark' | 'light' | 'orange' | 'red';
 
-type KeySpec = {
+/** The identity of one of the 65 keys. */
+export type KeyId =
+  | 'off'
+  | 'on'
+  | 'def'
+  | 'f1'
+  | 'f2'
+  | 'f3'
+  | 'f4'
+  | 'f5'
+  | 'f6'
+  | 'shift'
+  | 'q'
+  | 'w'
+  | 'e'
+  | 'r'
+  | 't'
+  | 'y'
+  | 'u'
+  | 'i'
+  | 'o'
+  | 'p'
+  | '7'
+  | '8'
+  | '9'
+  | 'slash'
+  | 'cl'
+  | 'a'
+  | 's'
+  | 'd'
+  | 'f'
+  | 'g'
+  | 'h'
+  | 'j'
+  | 'k'
+  | 'l'
+  | '4'
+  | '5'
+  | '6'
+  | 'star'
+  | 'mode'
+  | 'z'
+  | 'x'
+  | 'c'
+  | 'v'
+  | 'b'
+  | 'n'
+  | 'm'
+  | 'lparen'
+  | 'rparen'
+  | '1'
+  | '2'
+  | '3'
+  | 'minus'
+  | 'left'
+  | 'sml'
+  | 'updown'
+  | 'rcl'
+  | 'space'
+  | 'down'
+  | 'up'
+  | 'enter'
+  | '0'
+  | 'dot'
+  | 'equals'
+  | 'plus'
+  | 'right';
+
+/** One key of the layout: what it says, how it is printed, and which physical keys answer to it. */
+export type KeySpec = {
+  readonly id: KeyId;
   readonly label: string;
-  readonly units: number;
   readonly tone: KeyTone;
+  /** The legend printed on the body above the key, where the reference prints one. */
+  readonly legend?: string;
+  /** KeyboardEvent.key values that press this key; absent for pointer and focus keys. */
+  readonly physicalKeys?: readonly string[];
 };
 
-type KeyRow = readonly KeySpec[];
+/** A key placed in the viewBox. */
+export type PlacedKey = {
+  readonly spec: KeySpec;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+};
 
-const key = (label: string, units = 1, tone: KeyTone = 'dark'): KeySpec => ({ label, units, tone });
+const letter = (id: KeyId, label: string): KeySpec => ({
+  id,
+  label,
+  tone: 'dark',
+  physicalKeys: [label.toLowerCase()],
+});
 
-const light = (label: string, units = 1): KeySpec => key(label, units, 'light');
+const digit = (id: KeyId, label: string): KeySpec => ({
+  id,
+  label,
+  tone: 'light',
+  physicalKeys: [label],
+});
 
-/** The keyboard layout of the mock, top row first. */
-export const KEY_ROWS: readonly KeyRow[] = [
-  [light('ON'), light('DEF'), light('RUN'), light('RESERVE'), light('OFF')],
-  [light('1'), light('2'), light('3'), light('4'), light('5'), light('6'), light('7'), light('8'), light('9'), light('0')],
-  [key('Q'), key('W'), key('E'), key('R'), key('T'), key('Y'), key('U'), key('I'), key('O'), key('P')],
-  [key('A'), key('S'), key('D'), key('F'), key('G'), key('H'), key('J'), key('K'), key('L')],
-  [key('Z'), key('X'), key('C'), key('V'), key('B'), key('N'), key('M'), light('ENTER', 2)],
+const symbol = (
+  id: KeyId,
+  label: string,
+  tone: KeyTone,
+  physicalKey: string,
+  legend?: string,
+): KeySpec =>
+  legend === undefined
+    ? { id, label, tone, physicalKeys: [physicalKey] }
+    : { id, label, tone, physicalKeys: [physicalKey], legend };
+
+const plain = (id: KeyId, label: string, tone: KeyTone, legend?: string): KeySpec =>
+  legend === undefined ? { id, label, tone } : { id, label, tone, legend };
+
+const functionKey = (id: KeyId, label: string, legend: string): KeySpec => ({
+  id,
+  label,
+  tone: 'light',
+  legend,
+  physicalKeys: [label],
+});
+
+/** The function row, left to right, with its x positions: DEF, F1 to F6, SHIFT, OFF, ON. */
+const FUNCTION_ROW: readonly { readonly spec: KeySpec; readonly x: number; readonly width: number }[] = [
+  { spec: plain('def', 'DEF', 'dark'), x: 48, width: 62 },
+  { spec: functionKey('f1', 'F1', '!'), x: 236, width: 60 },
+  { spec: functionKey('f2', 'F2', '"'), x: 312, width: 60 },
+  { spec: functionKey('f3', 'F3', '#'), x: 388, width: 60 },
+  { spec: functionKey('f4', 'F4', '$'), x: 464, width: 60 },
+  { spec: functionKey('f5', 'F5', '%'), x: 540, width: 60 },
+  { spec: functionKey('f6', 'F6', '&'), x: 616, width: 60 },
+  { spec: { id: 'shift', label: 'SHIFT', tone: 'orange', physicalKeys: ['Shift'] }, x: 760, width: 66 },
+  { spec: plain('off', 'OFF', 'dark'), x: 984, width: 56 },
+  { spec: plain('on', 'ON', 'dark', 'BREAK'), x: 1052, width: 56 },
 ];
 
-const KEY_UNIT = 64;
-const KEY_HEIGHT = 34;
-const KEY_GAP = 8;
-const KEYS_LEFT = 40;
-const KEYS_TOP = 126;
-const ROW_PITCH = KEY_HEIGHT + 10;
+const FUNCTION_Y = 208;
+const FUNCTION_HEIGHT = 32;
+
+/** One entry of a main-block row: a key, a key spanning some columns, or the empty panel where the reference leaves a gap. */
+type RowEntry =
+  | KeySpec
+  | { readonly spec: KeySpec; readonly units: number }
+  | { readonly gap: number };
+
+const entry = (spec: KeySpec, units = 1): RowEntry => ({ spec, units });
+
+const gap = (units = 1): RowEntry => ({ gap: units });
+
+/** The main block on its 15-column grid, top row first. Rows 2 and 3 leave column 10 empty, as the reference does. */
+const MAIN_ROWS: readonly (readonly RowEntry[])[] = [
+  [
+    letter('q', 'Q'),
+    letter('w', 'W'),
+    letter('e', 'E'),
+    letter('r', 'R'),
+    letter('t', 'T'),
+    letter('y', 'Y'),
+    letter('u', 'U'),
+    letter('i', 'I'),
+    letter('o', 'O'),
+    letter('p', 'P'),
+    digit('7', '7'),
+    digit('8', '8'),
+    digit('9', '9'),
+    symbol('slash', '/', 'light', '/', '?'),
+    { ...plain('cl', 'CL', 'red', 'CA'), physicalKeys: ['Escape'] },
+  ],
+  [
+    letter('a', 'A'),
+    letter('s', 'S'),
+    letter('d', 'D'),
+    letter('f', 'F'),
+    letter('g', 'G'),
+    letter('h', 'H'),
+    letter('j', 'J'),
+    letter('k', 'K'),
+    letter('l', 'L'),
+    gap(),
+    digit('4', '4'),
+    digit('5', '5'),
+    digit('6', '6'),
+    symbol('star', '*', 'light', '*', ':'),
+    plain('mode', 'MODE', 'dark'),
+  ],
+  [
+    letter('z', 'Z'),
+    letter('x', 'X'),
+    letter('c', 'C'),
+    letter('v', 'V'),
+    letter('b', 'B'),
+    letter('n', 'N'),
+    letter('m', 'M'),
+    symbol('lparen', '(', 'dark', '(', '<'),
+    symbol('rparen', ')', 'dark', ')', '>'),
+    gap(),
+    digit('1', '1'),
+    digit('2', '2'),
+    digit('3', '3'),
+    symbol('minus', '−', 'light', '-', ','),
+    { ...plain('left', '◀', 'dark', 'DEL'), physicalKeys: ['ArrowLeft', 'Backspace', 'Delete'] },
+  ],
+  [
+    plain('sml', 'SML', 'light'),
+    plain('updown', '↕', 'light'),
+    plain('rcl', 'RCL', 'light'),
+    entry(symbol('space', 'SPACE', 'dark', ' ', '^'), 3),
+    symbol('down', '↓', 'dark', 'ArrowDown', 'π'),
+    symbol('up', '↑', 'dark', 'ArrowUp', '√'),
+    entry(symbol('enter', 'ENTER', 'light', 'Enter'), 2),
+    digit('0', '0'),
+    symbol('dot', '•', 'light', '.'),
+    symbol('equals', '=', 'light', '=', '@'),
+    symbol('plus', '+', 'light', '+', ';'),
+    { ...plain('right', '▶', 'dark', 'INS'), physicalKeys: ['ArrowRight'] },
+  ],
+];
+
+const GRID_LEFT = 48;
+const COLUMN_PITCH = 72;
+const KEY_GAP = 10;
+const MAIN_TOP = 260;
+const ROW_PITCH = 63;
+const KEY_HEIGHT = 44;
+
+const placeFunctionRow = (): readonly PlacedKey[] =>
+  FUNCTION_ROW.map(({ spec, x, width }) => ({
+    spec,
+    x,
+    y: FUNCTION_Y,
+    width,
+    height: FUNCTION_HEIGHT,
+  }));
+
+const placeMainRows = (): readonly PlacedKey[] =>
+  MAIN_ROWS.flatMap((row, rowIndex) =>
+    row
+      .reduce<{
+        readonly column: number;
+        readonly placed: readonly PlacedKey[];
+      }>(
+        (acc, rowEntry) => {
+          if ('gap' in rowEntry) {
+            return { column: acc.column + rowEntry.gap, placed: acc.placed };
+          }
+          const spec = 'spec' in rowEntry ? rowEntry.spec : rowEntry;
+          const units = 'spec' in rowEntry ? rowEntry.units : 1;
+          const placed: PlacedKey = {
+            spec,
+            x: GRID_LEFT + acc.column * COLUMN_PITCH,
+            y: MAIN_TOP + rowIndex * ROW_PITCH,
+            width: units * COLUMN_PITCH - KEY_GAP,
+            height: KEY_HEIGHT,
+          };
+          return { column: acc.column + units, placed: [...acc.placed, placed] };
+        },
+        { column: 0, placed: [] },
+      )
+      .placed,
+  );
+
+/** Every key of the device, placed: the function row, then the main block, top to bottom. */
+export const KEY_PLACEMENTS: readonly PlacedKey[] = [...placeFunctionRow(), ...placeMainRows()];
+
+/** The device key a physical key press answers to, or undefined when the physical key has no counterpart. */
+export const keyForPhysicalKey = (physicalKey: string): KeyId | undefined => {
+  const normalized = physicalKey.length === 1 ? physicalKey.toLowerCase() : physicalKey;
+  return KEY_PLACEMENTS.find((placed) => placed.spec.physicalKeys?.includes(normalized) === true)?.spec.id;
+};
 
 const escapeText = (text: string): string =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-const keySvg = (spec: KeySpec, x: number, y: number): string => {
-  const width = spec.units * KEY_UNIT - KEY_GAP;
-  const label = escapeText(spec.label);
-  const className = spec.tone === 'light' ? 'key light' : 'key';
-  return `<g class="${className}"><rect x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(KEY_HEIGHT)}" rx="6"/><text x="${String(x + width / 2)}" y="${String(y + 22)}" text-anchor="middle">${label}</text></g>`;
+const keySvg = (placed: PlacedKey): string => {
+  const { spec, x, y, width, height } = placed;
+  const centerX = x + width / 2;
+  const legend =
+    spec.legend === undefined
+      ? ''
+      : `<text class="legend" x="${String(centerX)}" y="${String(y - 7)}" text-anchor="middle">${escapeText(spec.legend)}</text>`;
+  return `<g class="key ${spec.tone}" data-key="${spec.id}" tabindex="0" role="button" aria-label="${escapeText(spec.label)}">${legend}<rect x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="6"/><text x="${String(centerX)}" y="${String(y + height / 2 + 5)}" text-anchor="middle">${escapeText(spec.label)}</text></g>`;
 };
 
-const rowSvg = (row: KeyRow, y: number): string =>
-  row
-    .reduce<{ readonly x: number; readonly parts: readonly string[] }>(
-      (acc, spec) => ({
-        x: acc.x + spec.units * KEY_UNIT,
-        parts: [...acc.parts, keySvg(spec, acc.x, y)],
-      }),
-      { x: KEYS_LEFT, parts: [] },
-    )
-    .parts.join('');
-
-/** The full device mock as one SVG string. */
+/** The full device as one SVG string. */
 export const deviceSvg = (): string => {
-  const rows = KEY_ROWS.map((row, index) => rowSvg(row, KEYS_TOP + index * ROW_PITCH)).join('');
-  return `<svg viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}" role="img" aria-label="FLAT FC-1500 device mock" xmlns="http://www.w3.org/2000/svg"><rect class="body" x="10" y="10" width="740" height="360" rx="24"/><rect class="panel" x="10" y="10" width="740" height="106" rx="24"/><rect class="panel" x="10" y="68" width="740" height="48"/><text class="panel-note" x="40" y="32">HEAP SAFE GUARD / AUTO POWER OFF</text><text class="brand" x="584" y="72">FLAT</text><text class="model" x="584" y="94">FC-1500</text><text class="model-sub" x="584" y="108">FUNCTIONAL COMPUTER</text><rect class="bezel" x="40" y="48" width="524" height="48" rx="8"/><rect class="lcd-window" x="${String(LCD_WINDOW.x)}" y="${String(LCD_WINDOW.y)}" width="${String(LCD_WINDOW.width)}" height="${String(LCD_WINDOW.height)}"/>${rows}</svg>`;
+  const keys = KEY_PLACEMENTS.map(keySvg).join('');
+  return `<svg viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}" role="img" aria-label="FLAT FC-1500" xmlns="http://www.w3.org/2000/svg"><rect class="body" x="8" y="8" width="1154" height="500" rx="28"/><rect class="panel" x="8" y="8" width="1154" height="182" rx="28"/><rect class="panel" x="8" y="100" width="1154" height="90"/><text class="panel-note" x="40" y="34">HEAP SAFE GUARD / AUTO POWER OFF</text><text class="brand" x="884" y="94">FLAT</text><text class="model" x="884" y="126">FC-1500</text><text class="model-sub" x="884" y="150">FUNCTIONAL COMPUTER</text><rect class="bezel" x="96" y="44" width="756" height="108" rx="10"/><rect class="lcd-window" x="${String(LCD_WINDOW.x)}" y="${String(LCD_WINDOW.y)}" width="${String(LCD_WINDOW.width)}" height="${String(LCD_WINDOW.height)}"/><text class="legend" x="1012" y="207" text-anchor="middle">POWER</text>${keys}</svg>`;
 };

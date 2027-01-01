@@ -87,15 +87,15 @@ if (address === null || typeof address === 'string') {
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.goto(`http://127.0.0.1:${String(address.port)}/`);
   await page.waitForSelector('.device svg', { timeout: 15000 });
   await page.waitForSelector('#lcd', { timeout: 15000 });
 
   const keyCount = await page.locator('.device .key').count();
   console.log(`svg keys rendered: ${String(keyCount)}`);
-  if (keyCount < 40) {
-    throw new Error('device mock renders too few keys');
+  if (keyCount !== 65) {
+    throw new Error(`device renders ${String(keyCount)} keys, expected the 65 of ADR 0010`);
   }
 
   // Sample the LCD darkness over time: the fraction of canvas
@@ -143,6 +143,32 @@ try {
   if (trough > peak * 0.35) {
     throw new Error('persistence fade not observed');
   }
+
+  // Press states (#20), checked after the screenshot sampling
+  // so the shot shows the device untouched: a pointer press
+  // marks the key until the pointer goes up, and a physical
+  // key press marks its on-screen counterpart for exactly the
+  // press's duration.
+  const clKey = page.locator('.device .key[data-key="cl"]');
+  await clKey.hover();
+  await page.mouse.down();
+  const clPressed = await clKey.evaluate((element) => element.classList.contains('pressed'));
+  await page.mouse.up();
+  if (!clPressed) {
+    throw new Error('pointer press did not mark CL pressed');
+  }
+  await page.keyboard.down('q');
+  const qPressed = await page
+    .locator('.device .key[data-key="q"]')
+    .evaluate((element) => element.classList.contains('pressed'));
+  await page.keyboard.up('q');
+  const qReleased = await page
+    .locator('.device .key[data-key="q"]')
+    .evaluate((element) => !element.classList.contains('pressed'));
+  if (!qPressed || !qReleased) {
+    throw new Error('physical Q did not press and release the Q key');
+  }
+  console.log('key press states: pointer and physical keyboard OK');
   console.log('device spike verification: PASS');
 } finally {
   await browser.close();
