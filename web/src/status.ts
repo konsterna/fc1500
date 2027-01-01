@@ -10,7 +10,7 @@ export type BootPhase =
   | { readonly kind: 'ready' };
 
 /** The phase the shell currently boots into. */
-export const currentPhase: BootPhase = { kind: 'scaffolding' };
+export const currentPhase: BootPhase = { kind: 'ready' };
 
 /** The device name, as printed on the body. */
 export const headline = 'FLAT FC-1500';
@@ -19,4 +19,4 @@ export const headline = 'FLAT FC-1500';
 export const statusLine = (phase: BootPhase): string =>
   phase.kind === 'scaffolding'
     ? 'Scaffolding build. The machine is not implemented yet.'
-    : 'Ready.';
+    : 'The machine runs in the browser: DEF defines, RUN evaluates, RESERVE assigns the function keys.';

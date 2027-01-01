@@ -41,9 +41,18 @@ export default tseslint.config(
   // src/main.ts is the imperative shell (carve-out conditions:
   // ADR 0008): the canvas 2D context is stateful by specification
   // (fillStyle and globalAlpha are properties, not methods), so
-  // immutable-data cannot apply to it. Every other strict rule
-  // still applies to the shell, and all logic lives in the pure
-  // modules this rule does cover.
-  { files: ['src/main.ts'], rules: { 'functional/immutable-data': 'off' } },
+  // immutable-data cannot apply to it; and the shell holds the
+  // session in a mutable holder that key events and the display
+  // loop both drive, which no-let and prefer-readonly-type cannot
+  // express. Every other strict rule still applies to the shell,
+  // and all logic lives in the pure modules these rules do cover.
+  {
+    files: ['src/main.ts'],
+    rules: {
+      'functional/immutable-data': 'off',
+      'functional/no-let': 'off',
+      'functional/prefer-readonly-type': 'off',
+    },
+  },
   { ignores: ['dist/**', 'node_modules/**', 'eslint.config.mjs', 'public/**'] }
 );

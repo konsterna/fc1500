@@ -323,6 +323,10 @@ const placeMainRows = (): readonly PlacedKey[] =>
 /** Every key of the device, placed: the function row, then the main block, top to bottom. */
 export const KEY_PLACEMENTS: readonly PlacedKey[] = [...placeFunctionRow(), ...placeMainRows()];
 
+/** Whether a string is one of the device's key ids. */
+export const isKeyId = (id: string): id is KeyId =>
+  KEY_PLACEMENTS.some((placed) => placed.spec.id === id);
+
 /** The device key a physical key press answers to, or undefined when the physical key has no counterpart. */
 export const keyForPhysicalKey = (physicalKey: string): KeyId | undefined => {
   const normalized = physicalKey.length === 1 ? physicalKey.toLowerCase() : physicalKey;
@@ -339,7 +343,7 @@ const keySvg = (placed: PlacedKey): string => {
     spec.legend === undefined
       ? ''
       : `<text class="legend" x="${String(centerX)}" y="${String(y - 6)}" text-anchor="middle">${escapeText(spec.legend)}</text>`;
-  return `<g class="key ${spec.tone}" data-key="${spec.id}" tabindex="0" role="button" aria-label="${escapeText(spec.label)}">${legend}<rect class="key-shadow" x="${String(x)}" y="${String(y + 3)}" width="${String(width)}" height="${String(height)}" rx="6"/><rect class="key-side" x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="6"/><rect class="key-face" x="${String(x + 1.5)}" y="${String(y + 1)}" width="${String(width - 3)}" height="${String(height - 4)}" rx="5"/><text x="${String(centerX)}" y="${String(y + height / 2 + 5)}" text-anchor="middle">${escapeText(spec.label)}</text></g>`;
+  return `<g class="key ${spec.tone}" data-key="${spec.id}" tabindex="0" role="button" aria-label="${escapeText(spec.label)}">${legend}<rect class="key-shadow" x="${String(x)}" y="${String(y + 3)}" width="${String(width)}" height="${String(height)}" rx="6"/><rect class="key-side" x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="6"/><rect class="key-face" x="${String(x + 1.5)}" y="${String(y + 1)}" width="${String(width - 3)}" height="${String(height - 4)}" rx="5"/><text class="key-label" x="${String(centerX)}" y="${String(y + height / 2 + 5)}" text-anchor="middle">${escapeText(spec.label)}</text></g>`;
 };
 
 /** The shared surface definitions: metal and key-cap gradients, the panel sheen, and the grain that keeps the body from reading as flat color. */

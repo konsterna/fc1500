@@ -1,0 +1,100 @@
+{-# LANGUAGE JavaScriptFFI #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | The device shell's Haskell half: the fc1500-core library,
+-- compiled with GHC's JavaScript backend, exposed to the web
+-- shell as three synchronous functions on @globalThis.fc1500@:
+--
+-- * @evaluate(definitions, expression)@ - RUN mode (SPEC 5.4)
+-- * @checkDefinition(definition)@ - DEF mode (SPEC 5.5)
+-- * @checkName(definitions, name)@ - RESERVE mode (SPEC 5.6)
+--
+-- Each returns @{ ok: true, text }@ with the display text of
+-- the result (for checkDefinition, the definition's name; for
+-- checkName, the empty text), or @{ ok: false, text }@ with
+-- the display text of the error - the exact lines of SPEC 5,
+-- produced by "Fc1500.Session" and "Fc1500.Display", so the
+-- web shell renders them and decides nothing.
+--
+-- The program also writes the core's health line into the
+-- page's @#core-status@ element, as the toolchain spike in
+-- @spike/@ first did: the value in it is computed here, so a
+-- correct page proves the compiled core actually ran.
+module Main (main) where
+
+import Data.Text (Text)
+import qualified Data.Text as Text
+import Fc1500 (machineName)
+import Fc1500.Session (checkDefinition, checkName, evaluateExpression)
+import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2')
+import GHC.JS.Prim (JSVal, fromJSString, toJSString)
+import Unsafe.Coerce (unsafeCoerce)
+
+-- | Set the text of the page's @#core-status@ element. In GHC's
+-- JavaScript backend the import string is an expression denoting
+-- a function, which the generated code applies to the arguments;
+-- it is not a template with @$1@ placeholders (that was the old
+-- GHCJS convention).
+foreign import javascript unsafe "((x) => { document.getElementById('core-status').textContent = x; })"
+  setCoreStatus :: JSVal -> IO ()
+
+-- | A successful bridge result: @{ ok: true, text }@.
+foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
+  okResult :: JSVal -> IO JSVal
+
+-- | A failed bridge result: @{ ok: false, text }@.
+foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
+  errorResult :: JSVal -> IO JSVal
+
+-- | Publish the three operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> IO ()
+
+-- | A text argument from the shell.
+fromText :: JSVal -> Text
+fromText value = Text.pack (fromJSString value)
+
+-- | A text result to the shell.
+toText :: Text -> JSVal
+toText text = toJSString (Text.unpack text)
+
+-- | Answer a bridge call that returns display text either way.
+respond :: Either Text Text -> IO JSVal
+respond (Right text) = okResult (toText text)
+respond (Left err) = errorResult (toText err)
+
+-- | Answer a bridge call that returns only success or an error.
+respondUnit :: Either Text () -> IO JSVal
+respondUnit (Right ()) = okResult (toText "")
+respondUnit (Left err) = errorResult (toText err)
+
+-- | A value only Haskell computes here: the browser displays it,
+-- so a correct page proves the compiled core actually ran.
+factorial :: Int -> Int
+factorial n = product [1 .. n]
+
+-- | A callback as the JavaScript value it wraps. 'Callback'
+-- is a newtype over 'JSVal' whose constructor the public
+-- module does not export, so the representation identity is
+-- stated with a coercion; for a newtype that coercion is
+-- free and exact.
+callbackValue :: Callback a -> JSVal
+callbackValue = unsafeCoerce
+
+main :: IO ()
+main = do
+  evaluate <-
+    syncCallback2' $ \definitions expression ->
+      respond (evaluateExpression (fromText definitions) (fromText expression))
+  checkDef <-
+    syncCallback1' $ \definition ->
+      respond (checkDefinition (fromText definition))
+  checkNm <-
+    syncCallback2' $ \definitions name ->
+      respondUnit (checkName (fromText definitions) (fromText name))
+  registerCore (callbackValue evaluate) (callbackValue checkDef) (callbackValue checkNm)
+  let message =
+        Text.unpack machineName
+          <> " core online: 10! = "
+          <> show (factorial 10)
+  setCoreStatus (toJSString message)
