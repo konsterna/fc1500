@@ -14,7 +14,7 @@ Pre-1.0. The machine (SPEC sections 1 and 2), the FUNDAMENTAL language (SPEC sec
 
 - `core/` — the Haskell core: the reduction machine, the assembler and disassembler, and the FUNDAMENTAL compiler. Pure logic, tested natively with cabal.
 - `web/` — the TypeScript web shell: the device rendering (SVG body and keys, Canvas LCD) and the inspector. A fully static site, no backend.
-- `docs/` — the specifications. [docs/SPEC.md](docs/SPEC.md) is the entry point; decisions are recorded as ADRs in [docs/adr/](docs/adr/).
+- `docs/` — the specifications. [docs/SPEC.md](docs/SPEC.md) is the index; the sections live in [docs/spec/](docs/spec/), one file each. Decisions are recorded as ADRs in [docs/adr/](docs/adr/).
 
 ## Development
 

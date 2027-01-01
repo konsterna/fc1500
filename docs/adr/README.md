@@ -15,3 +15,4 @@ Hard-to-reverse or surprising decisions are recorded here, one decision per file
 - [0011](0011-lcd-font.md) - The LCD font is 5 by 7, and the displayable set is the machine's characters
 - [0012](0012-shell-bridge.md) - The shell bridge is a separate Haskell program exposing three synchronous functions
 - [0013](0013-inspector-replay.md) - The inspector replays the program from its initial state
+- [0014](0014-spec-layout.md) - The specification is split into one file per section
