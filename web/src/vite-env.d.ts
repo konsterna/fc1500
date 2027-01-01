@@ -19,4 +19,10 @@ declare global {
     | undefined;
 }
 
+/** A core sample program imported as text (library.ts): the .fundamental file's content, verbatim. */
+declare module '*.fundamental?raw' {
+  const text: string;
+  export default text;
+}
+
 export {};
