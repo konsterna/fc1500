@@ -4,7 +4,7 @@ A program file is FUNDAMENTAL source text itself, imported and exported verbatim
 
 ### 4.1 What a program file is
 
-A program file is a text file whose whole content is a program in the sense of 3.3: a sequence of definitions (3.4) and comments, in any order, with blank lines allowed. Its file name carries the extension `.fundamental`. The characters are the displayable set of the language (3.2); lines end with the newline character (LF), and a reader accepts exactly what the reader of section 3 accepts - a file that the section 3 reader rejects is not a program file.
+A program file is a text file whose whole content is a program in the sense of 3.3: a sequence of definitions (3.4) and comments, in any order, with blank lines allowed. Its file name carries the extension `.fundamental`. Its lines end with the newline character (LF), and a reader accepts exactly what the reader of section 3 accepts, the carriage returns of 3.2 included - a file that the section 3 reader rejects is not a program file.
 
 ### 4.2 Saving
 

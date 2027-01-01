@@ -1,6 +1,6 @@
 ## 5. The device
 
-The device is the shell around the machine of section 1: the LCD (156 x 7 dots), the keyboard of ADR 0010, the modes (RUN, DEF, RESERVE) and the power keys. The plotter peripheral and the heap expansion module are milestone 0.5.0 and are not specified here yet.
+The device is the shell around the machine of section 1: the LCD (156 x 7 dots), the keyboard of ADR 0010, the modes (RUN, DEF, RESERVE) and the power keys, and the shell's own instruments and peripherals - the inspector (5.7), the heap expansion module (5.8) and the plotter (5.9).
 
 ### 5.1 The display
 
@@ -8,7 +8,7 @@ The LCD shows one line of 26 characters in the font of ADR 0011. What the line s
 
 The dot line sits in the lower part of the glass, with margins on every side. Along the top of the glass, above the dot line, runs a strip of fixed annunciator segments: BUSY, SHIFT, RUN, DEF, RESERVE - only what this machine has (there are no angle units, because FUNDAMENTAL has no trigonometry, and no lowercase mark, because its source is uppercase-only). While the power is on, exactly one of RUN, DEF, RESERVE is lit, naming the mode; SHIFT is lit while the shift latch holds (5.3); BUSY is lit while the machine evaluates, and during the power-on self test (5.2). While the power is off the whole glass is dark, the segments showing only as the faint ghosts printed in the glass.
 
-A value is displayed in the notation of 6.2, with the boolean and nil literals in the display's uppercase canonical form: an integer in decimal, `TRUE`, `FALSE`, `NIL`, a text value as a quoted literal with the escapes of 2.1, `(v1 v2 ... vn)` for a list, `(v1 . v2)` for a pair that is not a list, and `<CLOSURE>` for a closure.
+A value is displayed in the notation of 6.2, with the boolean and nil literals in the display's uppercase canonical form: an integer in decimal, `TRUE`, `FALSE`, `NIL`, a text value as a quoted literal with the escapes of 2.1, `(v1 v2 ... vn)` for a list, `(v1 . v2)` for a pair that is not a list, and `<CLOSURE>` for a closure. The notation preserves a text value's letters as they are; the glass does not - the font has no lowercase forms (ADR 0011), so a letter of a text value shows on the glass in its uppercase form.
 
 ### 5.2 Power
 
@@ -18,11 +18,11 @@ The device starts off: the display is dark and no key acts except ON. ON lights 
 
 MODE cycles the modes in the order RUN, DEF, RESERVE. The DEF key selects DEF mode directly. The readiness text of an empty input line names the mode: `RUN READY`, `DEF READY`, or, in RESERVE before a function key is chosen, `RESERVE: SELECT KEY`.
 
-The input line is edited with the keyboard. A character key inserts its character at the cursor; SHIFT latches for the next key and gives the shifted character printed above the key on the panel - `<` and `>` on the parentheses, `,` on the minus key, and the rest as ADR 0010 transcribes them. The left and right keys move the cursor; SHIFT with the left key deletes the character before the cursor, SHIFT with the right key inserts a space at the cursor (the panel's DEL and INS). CL clears the input line. An evaluation result or error stays on the display until a key is pressed; a character key then starts a fresh line, while ENTER and CL return to the line that produced the message.
+The input line is edited with the keyboard. A character key inserts its character at the cursor; SHIFT latches for the next key and gives the shifted character printed above the key on the panel - `<` and `>` on the parentheses, `,` on the minus key, and the rest as ADR 0010 transcribes them. The left and right keys move the cursor; SHIFT with the left key deletes the character before the cursor, SHIFT with the right key inserts a space at the cursor (the panel's DEL and INS). CL clears the input line. An evaluation result or error stays on the display until a key is pressed. Any key press dismisses it: a character key - and an assigned function key in RUN, which types a name (5.6) - starts a fresh line, and every other key returns to the line that produced the message and then does its own work on it, so MODE both dismisses the message and changes the mode.
 
 ### 5.4 RUN mode
 
-ENTER evaluates the input line as a FUNDAMENTAL expression (3.1) against the dictionary of the standard prelude and the definitions entered in DEF, under the default budgets (1.2, 1.4). The display shows the value (5.1), or the error: a text error as `TEXT ERROR <line>:<column> <message>`, a dictionary or entry error (3.7) as `ERROR: ` followed by the error's own words (for example `ERROR: UNDEFINED NAME FOO`, `ERROR: FACT TAKES 1, GOT 2`), and a machine fault as `ERROR: ` followed by the fault's display name (for example `ERROR: DIVISION BY ZERO`, `ERROR: HEAP FULL` for the cell budget of 1.2). The exact display texts are fixed by the core's display module and its tests.
+ENTER evaluates the input line as a FUNDAMENTAL expression (3.1) against the dictionary of the standard prelude and the definitions entered in DEF, under the configuration the expansion module selects (5.8). The display shows the value (5.1), or the error: a text error as `TEXT ERROR <line>:<column> <message>`, a dictionary or entry error (3.7) as `ERROR: ` followed by the error's own words (for example `ERROR: UNDEFINED NAME FOO`, `ERROR: FACT TAKES 1, GOT 2`), and a machine fault as `ERROR: ` followed by the fault's display name (for example `ERROR: DIVISION BY ZERO`, `ERROR: HEAP FULL` for the cell budget of 1.2). The exact display texts are fixed by the core's display module and its tests.
 
 ### 5.5 DEF mode
 

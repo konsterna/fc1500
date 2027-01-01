@@ -4,13 +4,13 @@ The reduction machine is in the SECD lineage (ADR 0002): four registers — a va
 
 ### 1.1 Values
 
-A value is one of: an integer (unbounded in this specification), a boolean, a text string, the empty list (nil), a pair, or a closure. Pairs and closures are cells of the heap (1.2); a pair value or closure value is a reference to such a cell, and two references to one cell are the same value. A distinguished dummy value appears only inside environments, as the placeholder written by DUM and consumed by RAP (1.3); it is never a program value.
+A value is one of: an integer (unbounded in this specification), a boolean, a text string, the empty list (nil), a pair, or a closure. Pairs and closures are cells of the heap (1.2); a pair value or closure value is a reference to such a cell, and two references to one cell are the same value. A distinguished dummy value appears only inside environments, as the placeholder written by DUM and consumed by RAP (1.3); it is never a program value. It can still reach the stack, by LD from an environment that holds it, and there it behaves as a value of no other kind: it is equal under EQ only to the dummy itself, ATOM of it is true, and the operations that require an integer, a boolean or a pair fault on it as on any value of the wrong kind. A run may halt with it on the stack; it reads back as `<dummy>` (6.2).
 
 The environment is a chain of heap cells, each holding one value and the rest of the chain; the empty environment is the end of the chain. LD n pushes the value at de Bruijn index n (0 is the most recently bound value).
 
 ### 1.2 The cell budget
 
-The real machine's 2.6 KB user area is expressed as a heap cell budget: the heap holds at most that many cells. The heap's cells are pair cells (CONS), closure cells (LDF) and environment cells, one for each environment extension (DUM, AP, RAP). Allocating beyond the budget is a machine fault, never a silent stop — but allocation first triggers garbage collection (1.5), so the fault fires only when the cells still in use fill the heap. The default budget is 1300 cells; a run configuration may set a larger one, and the heap expansion module of 5.8 is the device's way of doing so.
+The real machine's 2.6 KB user area is expressed as a heap cell budget: the heap holds at most that many cells. The heap's cells are pair cells (CONS), closure cells (LDF) and environment cells, one for each environment extension (DUM, AP, RAP). Allocating beyond the budget is a machine fault, never a silent stop — but allocation first triggers garbage collection (1.5), so the fault fires only when the cells still in use fill the heap. The default budget is 1300 cells; a run configuration may set a different one - the conformance vectors do, to exercise collection and the budget fault in small runs (6.1) - and the heap expansion module of 5.8 is the device's way of setting a larger one.
 
 ### 1.3 Instructions (machine level)
 
@@ -31,13 +31,33 @@ The assembly text format for these instructions is section 2; this section fixes
 - CONS — pop the head (top of stack) and the tail below it and push the pair: a list is built tail first, head last. Costs 1 cell.
 - CAR, CDR — pop a pair and push its first or second component. A non-pair is a fault.
 - ATOM — pop a value and push whether it is not a pair.
-- STOP — halt with the value on top of the stack.
+- STOP — halt with the value on top of the stack. With an empty stack it faults (HaltWithEmptyStack, 1.4).
 
-Running off the end of the control list restores the top call frame like RTN; with an empty dump it halts with the value on top of the stack. STOP and these halts are the only normal exits.
+Any instruction that needs more values than the stack holds faults with StackUnderflow (1.4), RTN included. Running off the end of the control list behaves exactly as RTN, its faults included - except that a control frame on top of the dump makes it the MissingJoin fault, as the JOIN entry above states. STOP and these halts are the only normal exits.
 
 ### 1.4 Faults and budgets
 
-Every failure is a named machine fault value (division by zero, stack underflow, applying a non-closure, and so on); the machine never fails with an unspecified error. Two budgets bound a run: the cell budget (1.2) and an optional step budget. Exceeding either is a fault. A run reports its outcome — the halted value or the fault — together with the steps taken and the number of heap cells in use when the machine halted.
+Every failure is a named machine fault; the machine never fails with an unspecified error. The faults are:
+
+- StackUnderflow — an instruction needed more values than the stack held.
+- AppliedNonClosure — AP or RAP found a value that is not a closure where the closure was required.
+- CarOfNonPair, CdrOfNonPair — CAR or CDR found a value that is not a pair.
+- NotAnInteger — an arithmetic or comparison instruction found a value that is not an integer.
+- NotABoolean — SEL found a value that is not a boolean.
+- DivisionByZero — DIV or REM with a zero divisor.
+- EnvironmentIndexOutOfRange — LD with an index outside the environment.
+- NonLiteralConstant — LDC with a constant that is not a literal (1.3).
+- RapWithoutDummy — RAP without the dummy at the head of both environments it joins (1.3).
+- JoinWithoutControlFrame — JOIN with no control frame on the dump.
+- ReturnInsideBranch — RTN whose top dump frame is a control frame.
+- MissingJoin — control ran off the end of a branch without JOIN.
+- HaltWithEmptyStack — a halt reached with an empty stack (1.3).
+- CellBudgetExhausted — the cell budget (1.2) is exhausted: the cells still in use fill the heap.
+- StepBudgetExhausted — the step budget below is exhausted.
+
+Several faults carry the offending value, or the instruction and the value, as a payload. A payload is diagnostic only: the constructor is the fault's identity for every specification purpose, and it is the constructor that a conformance vector names (6.2) and that the device displays (5.4).
+
+Two budgets bound a run: the cell budget (1.2) and an optional step budget. Exceeding either is a fault. Steps are counted one per executed instruction, STOP and an instruction that faults included; running off the end of a control list is not an instruction and counts no step. A halted run reports its outcome as the value it halted with, the steps taken and the number of heap cells in use when the machine halted. A faulted run reports the fault alone: it has no value, and its step and cell counts are properties of a replay (5.7), not of the outcome.
 
 ### 1.5 Garbage collection
 

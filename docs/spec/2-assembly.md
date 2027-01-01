@@ -82,14 +82,14 @@ The disassembler prints a program in the canonical form:
 
 - The main block comes first, one instruction per line, then each block in the order its label was first needed, preceded by a blank line and its header line; a block's instructions are indented by two spaces.
 - Blocks are named `b1`, `b2`, ... in that order. A block used twice is printed once, under one name.
-- Literals are printed in their shortest form: integers without leading zeros or a plus sign, text with only the escapes of 2.1, using `\uXXXX` exactly for the characters below U+0020 that have no named escape, and for U+007F.
+- Literals are printed in their shortest form: integers without leading zeros or a plus sign, text with only the escapes of 2.1, using `\uXXXX` exactly for the characters below U+0020 that have no named escape, and for U+007F; every other character is printed as itself.
 - The text ends with a single line feed.
 
 The round-trip contract: for every program whose LDC constants are literals — every program the assembler can produce — assembling the disassembly yields the same program, instruction for instruction. Disassembling an arbitrary text and reassembling it yields the text's canonical form, so the disassembler also serves as the format's normalizer. A program whose LDC constant is not a literal has no text form; the disassembler rejects it with an error rather than inventing one.
 
 ### 2.6 Assembly errors
 
-Assembly fails with exactly one error, the first the assembler meets in reading order, each carrying the line it was found on:
+Assembly fails with exactly one error, the first the assembler meets in reading order, each carrying the line it was found on - except the cyclic chain, which is found only once the whole text has been read and names the label at fault instead of a line:
 
 - an unknown mnemonic;
 - the wrong number of operands for a mnemonic;

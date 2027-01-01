@@ -10,7 +10,7 @@ A field line is a key, a colon, and a value. Lines beginning with a semicolon ar
 
 - `name` (required): the vector's name, unique within the set. A single line of plain text.
 - `expect` (required): the required outcome, in one of the two forms of 6.2.
-- `steps` (a non-negative integer): the exact number of reduction steps the run must take. Required when the expectation is a halt, and not permitted otherwise: a faulted run reports no step count (1.4), so there would be nothing to compare.
+- `steps` (a non-negative integer): the exact number of reduction steps the run must take. Required when the expectation is a halt, and not permitted otherwise: a faulted run's outcome reports no step count (1.4), so there would be nothing to compare.
 - `cells` (a non-negative integer): the exact number of heap cells in use when the machine halts. Optional; when present, it is compared exactly.
 - `step-budget` (a positive integer): the run's step budget (1.4), overriding the runner's default of no step budget.
 - `cell-budget` (a positive integer): the run's cell budget (1.2), overriding the default budget of 1300 cells.
@@ -34,6 +34,6 @@ A fault expectation names the constructor only, never the fault's payload. Paylo
 
 ### 6.3 The runner
 
-The runner takes vector files and directories on its command line; a directory contributes every `.vector` file in it, in name order. It assembles and runs each vector's program under the vector's budgets, compares the outcome as 6.2 prescribes, and prints one line per vector — its name, and whether it passed or how it failed — followed by a summary. Its exit status is zero when every vector passes and non-zero otherwise, so the suite can gate a build. Running the whole set is part of this project's continuous integration.
+The runner takes vector files and directories on its command line; a directory contributes every `.vector` file in it, in name order. It assembles and runs each vector's program under the vector's budgets, compares the outcome as 6.2 prescribes, and prints one line per vector — its name, and whether it passed or how it failed — followed by a summary. Its exit status is zero when every vector passes, 1 when a vector fails, and 2 when a file is not a vector at all (6.1), so the suite can gate a build and a broken file is told apart from a failing machine. Running the whole set is part of this project's continuous integration.
 
 The initial set covers arithmetic (including the floor semantics of DIV and REM and the operand order of SUB), the literal forms, pairs and lists, structural equality, conditionals, closures as values, higher-order application, recursion, tail-recursive loops, garbage collection under a small cell budget, and the principal faults: division by zero, CAR of a non-pair, applying a non-closure, and the two budget faults.
