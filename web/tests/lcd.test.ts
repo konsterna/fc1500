@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { allDark, allLit, dotIndex, LCD_DOTS, LCD_HEIGHT, LCD_WIDTH, peakIntensity, stepIntensities } from '../src/lcd';
+import {
+  allDark,
+  allLit,
+  blankPattern,
+  dotIndex,
+  LCD_DOTS,
+  LCD_HEIGHT,
+  LCD_WIDTH,
+  overlayPatterns,
+  patternWithDot,
+  peakIntensity,
+  stepIntensities,
+  TEXT_COLUMNS,
+  textPattern,
+} from '../src/lcd';
 
 describe('LCD geometry', () => {
   it('is 156 by 7 dots', () => {
@@ -61,5 +75,80 @@ describe('persistence', () => {
       allLit(),
     );
     expect(peakIntensity(faded)).toBeLessThan(0.02);
+  });
+});
+
+describe('lit patterns', () => {
+  it('fits 26 character cells across the matrix', () => {
+    expect(TEXT_COLUMNS).toBe(26);
+    expect(TEXT_COLUMNS * 6).toBe(LCD_WIDTH);
+  });
+
+  it('starts from a blank pattern with no dot lit', () => {
+    const pattern = blankPattern();
+    expect(pattern).toHaveLength(LCD_DOTS);
+    expect(pattern.every((lit) => !lit)).toBe(true);
+  });
+
+  it('sets exactly one dot with patternWithDot', () => {
+    const pattern = patternWithDot(blankPattern(), 3, 2);
+    expect(pattern.filter((lit) => lit)).toHaveLength(1);
+    expect(pattern[dotIndex(3, 2)]).toBe(true);
+  });
+
+  it('ignores dots outside the matrix', () => {
+    const blank = blankPattern();
+    expect(patternWithDot(blank, -1, 0)).toEqual(blank);
+    expect(patternWithDot(blank, LCD_WIDTH, 0)).toEqual(blank);
+    expect(patternWithDot(blank, 0, -1)).toEqual(blank);
+    expect(patternWithDot(blank, 0, LCD_HEIGHT)).toEqual(blank);
+  });
+
+  it('overlays two patterns as the union of their dots', () => {
+    const first = patternWithDot(blankPattern(), 0, 0);
+    const second = patternWithDot(blankPattern(), 1, 0);
+    const combined = overlayPatterns(first, second);
+    expect(combined.filter((lit) => lit)).toHaveLength(2);
+    expect(combined[dotIndex(0, 0)]).toBe(true);
+    expect(combined[dotIndex(1, 0)]).toBe(true);
+  });
+});
+
+describe('text patterns', () => {
+  it('renders empty text as a blank pattern', () => {
+    expect(textPattern('')).toEqual(blankPattern());
+  });
+
+  it('places the first glyph at the left edge with its own shape', () => {
+    const pattern = textPattern('A');
+    // The A glyph opens with .###. on its top row and ##### on
+    // its crossbar row.
+    expect(pattern[dotIndex(0, 0)]).toBe(false);
+    expect(pattern[dotIndex(1, 0)]).toBe(true);
+    expect(pattern[dotIndex(2, 0)]).toBe(true);
+    expect(pattern[dotIndex(3, 0)]).toBe(true);
+    expect(pattern[dotIndex(4, 0)]).toBe(false);
+    expect(pattern[dotIndex(0, 3)]).toBe(true);
+    expect(pattern[dotIndex(4, 3)]).toBe(true);
+    // The spacing column after the glyph stays dark.
+    expect(pattern[dotIndex(5, 0)]).toBe(false);
+    expect(pattern[dotIndex(5, 3)]).toBe(false);
+  });
+
+  it('advances each character by one cell of six dots', () => {
+    const pattern = textPattern('AA');
+    expect(pattern[dotIndex(6 + 1, 0)]).toBe(true);
+    expect(pattern[dotIndex(6 + 0, 0)]).toBe(false);
+  });
+
+  it('canonicalizes lowercase text to uppercase', () => {
+    expect(textPattern('flat')).toEqual(textPattern('FLAT'));
+  });
+
+  it('clips text at the right edge instead of wrapping', () => {
+    const text = 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCD';
+    const pattern = textPattern(text);
+    expect(pattern).toHaveLength(LCD_DOTS);
+    expect(pattern).toEqual(textPattern('ABCDEFGHIJKLMNOPQRSTUVWXYZ'));
   });
 });
