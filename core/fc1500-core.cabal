@@ -60,6 +60,7 @@ test-suite fc1500-core-test
         MachineSpec,
         ParseSpec,
         PreludeSpec,
+        SamplesSpec,
         VectorSpec,
         VectorsSpec
     hs-source-dirs:   test
