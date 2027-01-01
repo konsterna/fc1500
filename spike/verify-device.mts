@@ -399,6 +399,24 @@ try {
     throw new Error('physical Q did not press and release the Q key');
   }
   console.log('key press states: pointer and physical keyboard OK');
+
+  // The getting-started guide (SPEC 5.10): the six step
+  // buttons, pressed in order, walk the device from wherever
+  // the scenario left it to FACT evaluated by its function
+  // key - the guide acts through the device's own keys, so
+  // the displays are the session's own.
+  await page.locator('#guide-step-1').click();
+  await page.locator('#guide-step-2').click();
+  await waitForLabel('14');
+  await page.locator('#guide-step-3').click();
+  await waitForLabel('FACT DEFINED');
+  await page.locator('#guide-step-4').click();
+  await waitForLabel('120');
+  await page.locator('#guide-step-5').click();
+  await waitForLabel('F1 = FACT');
+  await page.locator('#guide-step-6').click();
+  await waitForLabel('120');
+  console.log('guide scenario: six steps to FACT by function key OK');
   console.log('device verification: PASS');
 } finally {
   await browser.close();

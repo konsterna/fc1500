@@ -69,6 +69,7 @@ test-suite fc1500-core-test
         PreludeSpec,
         SamplesSpec,
         SessionSpec,
+        TutorialSpec,
         VectorSpec,
         VectorsSpec
     hs-source-dirs:   test
