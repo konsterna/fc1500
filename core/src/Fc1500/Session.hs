@@ -9,7 +9,8 @@
 -- in display form (Fc1500.Display): the value or the error
 -- line, exactly as the LCD shows it.
 module Fc1500.Session
-  ( checkDefinition,
+  ( buildDictionary,
+    checkDefinition,
     checkName,
     checkProgram,
     evaluateExpression,

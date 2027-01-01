@@ -7,6 +7,8 @@ This directory is the device shell's Haskell half: the real `fc1500-core` librar
 - `checkName(definitions, name)` - RESERVE mode (SPEC 5.6)
 - `inspect(source, steps, budget)` - the inspector (SPEC 5.7, ADR 0013): assemble the program and replay it from its initial state by at most the given number of steps, under the budget's configuration; the text of a success is the snapshot in its line form
 - `checkProgram(source)` - a program file load (SPEC 4.3): the text of a success is the count of definitions the file holds
+- `plotTree(expression)` - the plotter's tree print (SPEC 5.9): the tree's lines, or the error line; always a success
+- `plotTrace(definitions, expression, budget)` - the plotter's trace print (SPEC 5.9): the trace's lines, or the error line; always a success
 
 Each returns `{ ok: true, text }` with the display text of the result, or `{ ok: false, text }` with the display text of the error - the exact lines of SPEC section 5, produced by `Fc1500.Session`, `Fc1500.Inspect` and `Fc1500.Display` in the core, so the web shell renders them and decides nothing. The program also writes the core's health line into the page's `#core-status` element ("FLAT FC-1500 core online: 10! = 3628800"), the proof the toolchain spike in `../spike` established; that spike remains the toolchain's record, and this program is what the page actually loads.
 

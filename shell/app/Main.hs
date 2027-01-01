@@ -16,6 +16,13 @@
 -- * @checkProgram(source)@ - a program file load (SPEC 4.3):
 --   the text of a success is the count of definitions the
 --   file holds.
+-- * @plotTree(expression)@ - the plotter's tree print (SPEC
+--   5.9): the tree's lines, or the error line the plotter
+--   prints instead; always a success, since the paper takes
+--   either.
+-- * @plotTrace(definitions, expression, budget)@ - the
+--   plotter's trace print (SPEC 5.9): the trace's lines, or
+--   the error line; always a success, for the same reason.
 --
 -- The budget argument of evaluate and inspect is the cell
 -- budget the shell's expansion module state selects (SPEC
@@ -42,6 +49,7 @@ import qualified Data.Text.Read as TextRead
 import Fc1500 (machineName)
 import Fc1500.Inspect (inspectSource, snapshotText)
 import Fc1500.Machine (Config, defaultConfig, expandedCellBudget, expandedConfig)
+import Fc1500.Plot (expressionTree, traceExpression)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
 import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2', syncCallback3')
 import GHC.JS.Prim (JSVal, fromJSString, toJSString)
@@ -63,9 +71,9 @@ foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
 foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
   errorResult :: JSVal -> IO JSVal
 
--- | Publish the five operations as @globalThis.fc1500@.
-foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, checkProgram) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, checkProgram: checkProgram }; })"
-  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
+-- | Publish the seven operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
 
 -- | A text argument from the shell.
 fromText :: JSVal -> Text
@@ -148,12 +156,27 @@ main = do
   checkProg <-
     syncCallback1' $ \source ->
       respond (fmap (Text.pack . show) (checkProgram (fromText source)))
+  plotTree <-
+    syncCallback1' $ \expression ->
+      respond (Right (expressionTree (fromText expression)))
+  plotTrace <-
+    syncCallback3' $ \definitions expression budget ->
+      respond
+        ( Right
+            ( traceExpression
+                (budgetConfig (fromText budget))
+                (fromText definitions)
+                (fromText expression)
+            )
+        )
   registerCore
     (callbackValue evaluate)
     (callbackValue checkDef)
     (callbackValue checkNm)
     (callbackValue inspect)
     (callbackValue checkProg)
+    (callbackValue plotTree)
+    (callbackValue plotTrace)
   let message =
         Text.unpack machineName
           <> " core online: 10! = "

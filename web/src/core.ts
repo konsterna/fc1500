@@ -71,3 +71,26 @@ export const loadCheckProgram = (): CheckProgramFunction => {
   const bridge = globalThis.fc1500;
   return (source) => call(bridge?.checkProgram, source, '', '');
 };
+
+/** The plotter's tree print of SPEC 5.9: an expression, answered by the tree's lines or the error line. */
+export type PlotTreeFunction = (expression: string) => CoreResult;
+
+/** The plotTree call the page booted with, read from the bridge global. */
+export const loadPlotTree = (): PlotTreeFunction => {
+  const bridge = globalThis.fc1500;
+  return (expression) => call(bridge?.plotTree, expression, '', '');
+};
+
+/** The plotter's trace print of SPEC 5.9: the definitions and an expression, answered by the trace's lines or the error line. */
+export type PlotTraceFunction = (definitions: string, expression: string) => CoreResult;
+
+/**
+ * The plotTrace call the page booted with, read from the
+ * bridge global. The budget is read at each call from the
+ * given source, as the inspector's is (SPEC 5.8).
+ */
+export const loadPlotTrace = (currentBudget: () => string): PlotTraceFunction => {
+  const bridge = globalThis.fc1500;
+  return (definitions, expression) =>
+    call(bridge?.plotTrace, definitions, expression, currentBudget());
+};
