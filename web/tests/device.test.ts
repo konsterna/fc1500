@@ -97,14 +97,31 @@ describe('keyboard layout (ADR 0010)', () => {
   });
 
   it('leaves column 10 empty in rows 2 and 3, as the reference does', () => {
-    const l = placement('l');
-    const four = placement('4');
-    // Row 2: the key after L is the pad's 4, one column further
-    // right than a full row would put it.
-    expect(four.x - l.x).toBe(144);
-    const rparen = placement('rparen');
-    const one = placement('1');
-    expect(one.x - rparen.x).toBe(144);
+    // Row 2: the key after L is the pad's 4, two columns later,
+    // less row 2's stagger.
+    expect(placement('4').x - placement('l').x).toBe(127);
+    expect(placement('1').x - placement('rparen').x).toBe(94);
+  });
+
+  it('staggers the letter rows like a typewriter, as measured from the reference', () => {
+    expect(placement('a').x - placement('q').x).toBe(17);
+    expect(placement('z').x - placement('q').x).toBe(50);
+    expect(placement('sml').x - placement('q').x).toBe(50);
+  });
+
+  it('keeps the numeric pad and the right column in straight columns', () => {
+    expect(placement('4').x).toBe(placement('7').x);
+    expect(placement('1').x).toBe(placement('7').x);
+    expect(placement('0').x).toBe(placement('7').x);
+    expect(placement('mode').x).toBe(placement('cl').x);
+    expect(placement('right').x).toBe(placement('cl').x);
+  });
+
+  it('gives SPACE two columns and ENTER its measured place in row 4', () => {
+    expect(placement('space').width).toBe(134);
+    expect(placement('down').x - placement('space').x).toBe(144);
+    expect(placement('enter').x).toBe(603);
+    expect(placement('enter').width).toBe(126);
   });
 
   it('splits the cursor keys between row 4 and the right column', () => {

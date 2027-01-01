@@ -25,7 +25,7 @@
 /** Geometry of the LCD window inside the SVG viewBox. */
 export const LCD_WINDOW = {
   x: 124,
-  y: 80,
+  y: 72,
   width: 700,
   height: 32,
 } as const;
@@ -174,20 +174,21 @@ const FUNCTION_ROW: readonly { readonly spec: KeySpec; readonly x: number; reado
   { spec: plain('on', 'ON', 'dark', 'BREAK'), x: 1052, width: 56 },
 ];
 
-const FUNCTION_Y = 208;
+const FUNCTION_Y = 200;
 const FUNCTION_HEIGHT = 32;
 
-/** One entry of a main-block row: a key, a key spanning some columns, or the empty panel where the reference leaves a gap. */
+/** One entry of a main-block row: a key, a key spanning some columns, a key at a measured absolute position, or the empty panel where the reference leaves a gap. */
 type RowEntry =
   | KeySpec
   | { readonly spec: KeySpec; readonly units: number }
+  | { readonly spec: KeySpec; readonly x: number; readonly width: number }
   | { readonly gap: number };
 
 const entry = (spec: KeySpec, units = 1): RowEntry => ({ spec, units });
 
 const gap = (units = 1): RowEntry => ({ gap: units });
 
-/** The main block on its 15-column grid, top row first. Rows 2 and 3 leave column 10 empty, as the reference does. */
+/** The main block on its 15-column grid, top row first. Rows 2 and 3 leave column 10 empty, as the reference does. The letter area is staggered (ROW_STAGGER); the pad and the right-hand column are not. */
 const MAIN_ROWS: readonly (readonly RowEntry[])[] = [
   [
     letter('q', 'Q'),
@@ -244,10 +245,14 @@ const MAIN_ROWS: readonly (readonly RowEntry[])[] = [
     plain('sml', 'SML', 'light'),
     plain('updown', '↕', 'light'),
     plain('rcl', 'RCL', 'light'),
-    entry(symbol('space', 'SPACE', 'dark', ' ', '^'), 3),
+    entry(symbol('space', 'SPACE', 'dark', ' ', '^'), 2),
     symbol('down', '↓', 'dark', 'ArrowDown', 'π'),
     symbol('up', '↑', 'dark', 'ArrowUp', '√'),
-    entry(symbol('enter', 'ENTER', 'light', 'Enter'), 2),
+    // ENTER starts at column 8 with the row's stagger and is
+    // about one and three-quarter columns wide, as measured;
+    // it does not sit on the column grid.
+    { spec: symbol('enter', 'ENTER', 'light', 'Enter'), x: 603, width: 126 },
+    gap(3),
     digit('0', '0'),
     symbol('dot', '•', 'light', '.'),
     symbol('equals', '=', 'light', '=', '@'),
@@ -259,9 +264,12 @@ const MAIN_ROWS: readonly (readonly RowEntry[])[] = [
 const GRID_LEFT = 48;
 const COLUMN_PITCH = 72;
 const KEY_GAP = 10;
-const MAIN_TOP = 260;
-const ROW_PITCH = 63;
-const KEY_HEIGHT = 44;
+const MAIN_TOP = 254;
+const ROW_PITCH = 65;
+const KEY_HEIGHT = 43;
+
+/** The typewriter stagger of the letter area, per main row, measured from the owner's photograph of the reference machine (ADR 0010): row 2 sits a quarter pitch right of row 1, rows 3 and 4 seven tenths. Keys starting at column 10 or beyond - the pad and the right-hand column - are never staggered. */
+const ROW_STAGGER: readonly number[] = [0, 17, 50, 50];
 
 const placeFunctionRow = (): readonly PlacedKey[] =>
   FUNCTION_ROW.map(({ spec, x, width }) => ({
@@ -273,8 +281,9 @@ const placeFunctionRow = (): readonly PlacedKey[] =>
   }));
 
 const placeMainRows = (): readonly PlacedKey[] =>
-  MAIN_ROWS.flatMap((row, rowIndex) =>
-    row
+  MAIN_ROWS.flatMap((row, rowIndex) => {
+    const stagger = ROW_STAGGER[rowIndex] ?? 0;
+    return row
       .reduce<{
         readonly column: number;
         readonly placed: readonly PlacedKey[];
@@ -284,11 +293,23 @@ const placeMainRows = (): readonly PlacedKey[] =>
             return { column: acc.column + rowEntry.gap, placed: acc.placed };
           }
           const spec = 'spec' in rowEntry ? rowEntry.spec : rowEntry;
-          const units = 'spec' in rowEntry ? rowEntry.units : 1;
+          const y = MAIN_TOP + rowIndex * ROW_PITCH;
+          if ('x' in rowEntry) {
+            const placed: PlacedKey = {
+              spec,
+              x: rowEntry.x,
+              y,
+              width: rowEntry.width,
+              height: KEY_HEIGHT,
+            };
+            return { column: acc.column, placed: [...acc.placed, placed] };
+          }
+          const units = 'units' in rowEntry ? rowEntry.units : 1;
+          const offset = acc.column < 10 ? stagger : 0;
           const placed: PlacedKey = {
             spec,
-            x: GRID_LEFT + acc.column * COLUMN_PITCH,
-            y: MAIN_TOP + rowIndex * ROW_PITCH,
+            x: GRID_LEFT + acc.column * COLUMN_PITCH + offset,
+            y,
             width: units * COLUMN_PITCH - KEY_GAP,
             height: KEY_HEIGHT,
           };
@@ -296,8 +317,8 @@ const placeMainRows = (): readonly PlacedKey[] =>
         },
         { column: 0, placed: [] },
       )
-      .placed,
-  );
+      .placed;
+  });
 
 /** Every key of the device, placed: the function row, then the main block, top to bottom. */
 export const KEY_PLACEMENTS: readonly PlacedKey[] = [...placeFunctionRow(), ...placeMainRows()];
@@ -317,15 +338,15 @@ const keySvg = (placed: PlacedKey): string => {
   const legend =
     spec.legend === undefined
       ? ''
-      : `<text class="legend" x="${String(centerX)}" y="${String(y - 7)}" text-anchor="middle">${escapeText(spec.legend)}</text>`;
+      : `<text class="legend" x="${String(centerX)}" y="${String(y - 6)}" text-anchor="middle">${escapeText(spec.legend)}</text>`;
   return `<g class="key ${spec.tone}" data-key="${spec.id}" tabindex="0" role="button" aria-label="${escapeText(spec.label)}">${legend}<rect class="key-shadow" x="${String(x)}" y="${String(y + 3)}" width="${String(width)}" height="${String(height)}" rx="6"/><rect class="key-side" x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="6"/><rect class="key-face" x="${String(x + 1.5)}" y="${String(y + 1)}" width="${String(width - 3)}" height="${String(height - 4)}" rx="5"/><text x="${String(centerX)}" y="${String(y + height / 2 + 5)}" text-anchor="middle">${escapeText(spec.label)}</text></g>`;
 };
 
 /** The shared surface definitions: metal and key-cap gradients, the panel sheen, and the grain that keeps the body from reading as flat color. */
-const DEFS = `<defs><linearGradient id="body-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dbde"/><stop offset="0.55" stop-color="#c2c5c9"/><stop offset="0.92" stop-color="#acaeb2"/><stop offset="1" stop-color="#97876c"/></linearGradient><linearGradient id="panel-grad" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="190"><stop offset="0" stop-color="#4d3a28"/><stop offset="0.5" stop-color="#33291f"/><stop offset="1" stop-color="#211a14"/></linearGradient><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/><stop offset="0.45" stop-color="#ffffff" stop-opacity="0.02"/><stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/></linearGradient><linearGradient id="panel-shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14100c" stop-opacity="0.28"/><stop offset="1" stop-color="#14100c" stop-opacity="0"/></linearGradient><linearGradient id="bezel-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d6d9"/><stop offset="1" stop-color="#a3a7aa"/></linearGradient><linearGradient id="brand-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f1e5"/><stop offset="1" stop-color="#c9c0aa"/></linearGradient><linearGradient id="key-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c443c"/><stop offset="0.55" stop-color="#2a2521"/><stop offset="1" stop-color="#171310"/></linearGradient><linearGradient id="key-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ec"/><stop offset="0.55" stop-color="#ddd9d2"/><stop offset="1" stop-color="#bab6ab"/></linearGradient><linearGradient id="key-orange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0a844"/><stop offset="0.55" stop-color="#d07c26"/><stop offset="1" stop-color="#a35a16"/></linearGradient><linearGradient id="key-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d24f42"/><stop offset="0.55" stop-color="#b3372c"/><stop offset="1" stop-color="#87271e"/></linearGradient><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.6 0"/></filter></defs>`;
+const DEFS = `<defs><linearGradient id="body-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dbde"/><stop offset="0.55" stop-color="#c2c5c9"/><stop offset="0.92" stop-color="#acaeb2"/><stop offset="1" stop-color="#97876c"/></linearGradient><linearGradient id="panel-grad" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="180"><stop offset="0" stop-color="#4d3a28"/><stop offset="0.5" stop-color="#33291f"/><stop offset="1" stop-color="#211a14"/></linearGradient><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/><stop offset="0.45" stop-color="#ffffff" stop-opacity="0.02"/><stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/></linearGradient><linearGradient id="panel-shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14100c" stop-opacity="0.28"/><stop offset="1" stop-color="#14100c" stop-opacity="0"/></linearGradient><linearGradient id="bezel-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d6d9"/><stop offset="1" stop-color="#a3a7aa"/></linearGradient><linearGradient id="brand-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f1e5"/><stop offset="1" stop-color="#c9c0aa"/></linearGradient><linearGradient id="key-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c443c"/><stop offset="0.55" stop-color="#2a2521"/><stop offset="1" stop-color="#171310"/></linearGradient><linearGradient id="key-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ec"/><stop offset="0.55" stop-color="#ddd9d2"/><stop offset="1" stop-color="#bab6ab"/></linearGradient><linearGradient id="key-orange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0a844"/><stop offset="0.55" stop-color="#d07c26"/><stop offset="1" stop-color="#a35a16"/></linearGradient><linearGradient id="key-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d24f42"/><stop offset="0.55" stop-color="#b3372c"/><stop offset="1" stop-color="#87271e"/></linearGradient><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.6 0"/></filter></defs>`;
 
 /** The full device as one SVG string. */
 export const deviceSvg = (): string => {
   const keys = KEY_PLACEMENTS.map(keySvg).join('');
-  return `<svg viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}" role="img" aria-label="FLAT FC-1500" xmlns="http://www.w3.org/2000/svg">${DEFS}<rect class="body" x="8" y="8" width="1154" height="500" rx="28"/><rect class="grain" x="8" y="8" width="1154" height="500" rx="28" filter="url(#grain)" opacity="0.05"/><rect class="panel" x="8" y="8" width="1154" height="182" rx="28"/><rect class="panel" x="8" y="100" width="1154" height="90"/><rect class="sheen" x="8" y="8" width="1154" height="182" fill="url(#sheen)"/><rect class="panel-shadow" x="8" y="190" width="1154" height="9" fill="url(#panel-shadow)"/><text class="panel-note" x="40" y="34">HEAP SAFE GUARD / AUTO POWER OFF</text><text class="brand" x="884" y="94">FLAT</text><text class="model" x="884" y="126">FC-1500</text><text class="model-sub" x="884" y="150">FUNCTIONAL COMPUTER</text><rect class="bezel" x="96" y="44" width="756" height="108" rx="10"/><rect class="lcd-window" x="${String(LCD_WINDOW.x)}" y="${String(LCD_WINDOW.y)}" width="${String(LCD_WINDOW.width)}" height="${String(LCD_WINDOW.height)}"/><rect class="template" x="210" y="192" width="472" height="60" rx="6"/><text class="legend" x="1012" y="207" text-anchor="middle">POWER</text>${keys}</svg>`;
+  return `<svg viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}" role="img" aria-label="FLAT FC-1500" xmlns="http://www.w3.org/2000/svg">${DEFS}<rect class="body" x="8" y="8" width="1154" height="500" rx="28"/><rect class="grain" x="8" y="8" width="1154" height="500" rx="28" filter="url(#grain)" opacity="0.05"/><rect class="panel" x="8" y="8" width="1154" height="172" rx="28"/><rect class="panel" x="8" y="96" width="1154" height="84"/><rect class="sheen" x="8" y="8" width="1154" height="172" fill="url(#sheen)"/><rect class="panel-shadow" x="8" y="180" width="1154" height="9" fill="url(#panel-shadow)"/><text class="panel-note" x="40" y="30">HEAP SAFE GUARD / AUTO POWER OFF</text><text class="brand" x="884" y="84">FLAT</text><text class="model" x="884" y="112">FC-1500</text><text class="model-sub" x="884" y="134">FUNCTIONAL COMPUTER</text><rect class="bezel" x="96" y="38" width="756" height="100" rx="10"/><rect class="lcd-window" x="${String(LCD_WINDOW.x)}" y="${String(LCD_WINDOW.y)}" width="${String(LCD_WINDOW.width)}" height="${String(LCD_WINDOW.height)}"/><rect class="template" x="210" y="182" width="472" height="62" rx="6"/><text class="legend" x="1012" y="194" text-anchor="middle">POWER</text>${keys}</svg>`;
 };
