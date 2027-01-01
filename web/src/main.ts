@@ -1,14 +1,17 @@
 import { currentPhase, headline, statusLine } from './status';
-import { deviceSvg, LCD_WINDOW, VIEW_BOX } from './device';
+import { deviceSvg, keyForPhysicalKey, LCD_WINDOW, VIEW_BOX } from './device';
 import { allDark, allLit, LCD_DOTS, LCD_HEIGHT, LCD_WIDTH, peakIntensity, stepIntensities, type Intensities } from './lcd';
 import './style.css';
 
 /**
  * The imperative shell: DOM wiring only. It mounts the SVG
- * device mock, overlays the LCD canvas on the SVG's LCD window,
- * and runs the spike's persistence cycle - all dots on, then
- * fading - on requestAnimationFrame. All behavior that means
- * something lives in the pure modules (status, device, lcd).
+ * device, overlays the LCD canvas on the SVG's LCD window,
+ * wires the keys' press states (pointer, physical keyboard and
+ * focus activation; what a key does arrives with the modes in
+ * #22), and runs the spike's persistence cycle - all dots on,
+ * then fading - on requestAnimationFrame. All behavior that
+ * means something lives in the pure modules (status, device,
+ * lcd).
  * The canvas 2D context is stateful by specification (fillStyle,
  * globalAlpha are properties, not methods), which is why the
  * lint config relaxes functional/immutable-data for this file
@@ -74,6 +77,58 @@ const startSpike = (canvas: HTMLCanvasElement): void => {
   });
 };
 
+/**
+ * The key wiring of #20: press states only. A pointer press on
+ * a key marks it pressed until the pointer goes up anywhere; a
+ * physical key press marks its counterpart (keyForPhysicalKey);
+ * Enter or Space on a focused key presses that key. The modes
+ * of #22 attach meaning to the presses.
+ */
+const wireKeys = (device: HTMLDivElement): void => {
+  const setPressed = (id: string, pressed: boolean): void => {
+    device.querySelector(`[data-key="${id}"]`)?.classList.toggle('pressed', pressed);
+  };
+  const releaseAll = (): void => {
+    device.querySelectorAll('.key.pressed').forEach((element) => {
+      element.classList.remove('pressed');
+    });
+  };
+  device.addEventListener('pointerdown', (event) => {
+    if (event.target instanceof Element) {
+      const id = event.target.closest('[data-key]')?.getAttribute('data-key');
+      if (id !== null && id !== undefined) {
+        setPressed(id, true);
+      }
+    }
+  });
+  window.addEventListener('pointerup', releaseAll);
+  window.addEventListener('pointercancel', releaseAll);
+  const resolveKey = (event: KeyboardEvent): string | undefined => {
+    if (event.target instanceof Element && (event.key === 'Enter' || event.key === ' ')) {
+      const id = event.target.closest('[data-key]')?.getAttribute('data-key');
+      if (id !== null && id !== undefined) {
+        return id;
+      }
+    }
+    return keyForPhysicalKey(event.key);
+  };
+  window.addEventListener('keydown', (event) => {
+    const id = resolveKey(event);
+    if (id !== undefined) {
+      setPressed(id, true);
+      if (event.key === ' ' || event.key.startsWith('Arrow')) {
+        event.preventDefault();
+      }
+    }
+  });
+  window.addEventListener('keyup', (event) => {
+    const id = resolveKey(event);
+    if (id !== undefined) {
+      setPressed(id, false);
+    }
+  });
+};
+
 const root = document.querySelector('#app');
 if (root !== null) {
   const heading = document.createElement('h1');
@@ -93,5 +148,6 @@ if (root !== null) {
   canvas.style.setProperty('height', `${String((LCD_WINDOW.height / VIEW_BOX.height) * 100)}%`);
   device.append(canvas);
   root.append(heading, status, device);
+  wireKeys(device);
   startSpike(canvas);
 }

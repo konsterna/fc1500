@@ -11,3 +11,4 @@ Hard-to-reverse or surprising decisions are recorded here, one decision per file
 - [0007](0007-language-name.md) - The built-in language is named FUNDAMENTAL
 - [0008](0008-lint-carve-outs.md) - Lint rule carve-outs live in the configuration, with their rationale
 - [0009](0009-dictionary-passing.md) - The compiler passes the dictionary explicitly and curries definition calls
+- [0010](0010-keyboard-layout-reference.md) - The keyboard follows the export SHARP PC-1500, read as a machine of a FUNDAMENTAL-only world

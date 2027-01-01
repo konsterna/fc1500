@@ -7,7 +7,7 @@ body {
 
 .device {
   position: relative;
-  max-width: 760px;
+  max-width: 1170px;
 }
 
 .device svg {
@@ -17,64 +17,139 @@ body {
 }
 
 .device .body {
-  fill: #c9cbce;
+  fill: url(#body-grad);
 }
 
 .device .panel {
-  fill: #2e2620;
+  fill: url(#panel-grad);
+}
+
+.device .template {
+  fill: #ffffff;
+  opacity: 0.16;
+  stroke: rgba(20, 16, 12, 0.18);
 }
 
 .device .panel-note {
   fill: #b8ab98;
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: 0.18em;
 }
 
 .device .brand {
-  fill: #e8e2d6;
-  font-size: 20px;
+  fill: url(#brand-grad);
+  font-size: 30px;
   font-weight: 700;
   letter-spacing: 0.1em;
 }
 
 .device .model {
-  fill: #e8e2d6;
-  font-size: 15px;
+  fill: url(#brand-grad);
+  font-size: 20px;
   font-weight: 600;
 }
 
 .device .model-sub {
   fill: #b8ab98;
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.3em;
 }
 
+.device .legend {
+  fill: #93392a;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
 .device .bezel {
-  fill: #b4b7ba;
+  fill: url(#bezel-grad);
 }
 
 .device .lcd-window {
   fill: #9aa578;
 }
 
-.device .key rect {
-  fill: #26221f;
+.device .key {
+  cursor: pointer;
+}
+
+.device .key-shadow {
+  fill: #14110d;
+  opacity: 0.35;
 }
 
 .device .key text {
-  fill: #f2f0eb;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
-.device canvas {
-  position: absolute;
+.device .key.dark .key-side {
+  fill: #100d0b;
 }
 
-.device .key.light rect {
-  fill: #dcd9d2;
+.device .key.dark .key-face {
+  fill: url(#key-dark);
+}
+
+.device .key.dark text {
+  fill: #f2f0eb;
+}
+
+.device .key.light .key-side {
+  fill: #8f8b83;
+}
+
+.device .key.light .key-face {
+  fill: url(#key-light);
 }
 
 .device .key.light text {
   fill: #24262a;
+}
+
+.device .key.orange .key-side {
+  fill: #7c4512;
+}
+
+.device .key.orange .key-face {
+  fill: url(#key-orange);
+}
+
+.device .key.orange text {
+  fill: #fff7ea;
+}
+
+.device .key.red .key-side {
+  fill: #5f1d16;
+}
+
+.device .key.red .key-face {
+  fill: url(#key-red);
+}
+
+.device .key.red text {
+  fill: #fdf3ee;
+}
+
+.device canvas {
+  position: absolute;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 2px 7px rgba(10, 12, 8, 0.45),
+    inset 0 -1px 3px rgba(255, 255, 255, 0.28);
+}
+
+.device .key.pressed {
+  transform: translateY(1px);
+  filter: brightness(0.78);
+}
+
+.device .key:focus {
+  outline: none;
+}
+
+.device .key:focus .key-face {
+  stroke: #2f6fdd;
+  stroke-width: 2.5;
 }

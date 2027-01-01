@@ -1,16 +1,33 @@
 import { describe, expect, it } from 'vitest';
 
-import { deviceSvg, KEY_ROWS, LCD_WINDOW, VIEW_BOX } from '../src/device';
+import {
+  deviceSvg,
+  KEY_PLACEMENTS,
+  keyForPhysicalKey,
+  LCD_WINDOW,
+  VIEW_BOX,
+  type KeyId,
+} from '../src/device';
 
-describe('device mock geometry', () => {
-  it('draws in a 760 by 380 viewBox', () => {
-    expect(deviceSvg()).toContain(`viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}"`);
+const placement = (id: KeyId) => {
+  const found = KEY_PLACEMENTS.find((placed) => placed.spec.id === id);
+  if (found === undefined) {
+    throw new Error(`no placement for ${id}`);
+  }
+  return found;
+};
+
+describe('device geometry', () => {
+  it('draws in a 1170 by 516 viewBox, the body at six units per millimeter', () => {
+    expect(VIEW_BOX).toEqual({ width: 1170, height: 516 });
+    expect(deviceSvg()).toContain('viewBox="0 0 1170 516"');
   });
 
   it('names the maker and the model on the body', () => {
     const svg = deviceSvg();
     expect(svg).toContain('>FLAT<');
     expect(svg).toContain('>FC-1500<');
+    expect(svg).toContain('>FUNCTIONAL COMPUTER<');
   });
 
   it('places the LCD window inside the body', () => {
@@ -27,33 +44,167 @@ describe('device mock geometry', () => {
   });
 });
 
-describe('keyboard mock', () => {
-  it('renders one SVG group per key in the layout', () => {
-    const keyCount = KEY_ROWS.reduce((sum, row) => sum + row.length, 0);
-    const rendered = deviceSvg().match(/class="key/g) ?? [];
-    expect(rendered).toHaveLength(keyCount);
+describe('keyboard layout (ADR 0010)', () => {
+  it('has exactly 65 keys, the 64 matrix keys plus ON', () => {
+    expect(KEY_PLACEMENTS).toHaveLength(65);
+    const rendered = deviceSvg().match(/<g class="key /g) ?? [];
+    expect(rendered).toHaveLength(65);
   });
 
-  it('renders the mode and digit keys light, the letter keys dark', () => {
-    const svg = deviceSvg();
-    const light = svg.match(/class="key light"/g) ?? [];
-    // 5 mode keys + 10 digit keys + ENTER.
-    expect(light).toHaveLength(16);
-    expect(svg).toContain('class="panel"');
+  it('gives every key a unique id', () => {
+    const ids = KEY_PLACEMENTS.map((placed) => placed.spec.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('has the mode keys of the device fiction', () => {
-    const svg = deviceSvg();
-    ['ON', 'DEF', 'RUN', 'RESERVE', 'OFF'].forEach((label) => {
-      expect(svg).toContain(`>${label}<`);
+  it('keeps every key inside the viewBox and free of overlaps', () => {
+    KEY_PLACEMENTS.forEach((placed) => {
+      expect(placed.x).toBeGreaterThanOrEqual(0);
+      expect(placed.y).toBeGreaterThanOrEqual(0);
+      expect(placed.x + placed.width).toBeLessThanOrEqual(VIEW_BOX.width);
+      expect(placed.y + placed.height).toBeLessThanOrEqual(VIEW_BOX.height);
+    });
+    KEY_PLACEMENTS.forEach((a, i) => {
+      KEY_PLACEMENTS.slice(i + 1).forEach((b) => {
+        const overlap =
+          a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+        expect(overlap, `${a.spec.id} overlaps ${b.spec.id}`).toBe(false);
+      });
     });
   });
 
-  it('has a full QWERTY row and an ENTER key', () => {
-    const svg = deviceSvg();
-    ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].forEach((label) => {
-      expect(svg).toContain(`>${label}<`);
+  it('runs the function row DEF, F1 to F6, SHIFT, OFF, ON, left to right', () => {
+    const row = ['def', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'shift', 'off', 'on'] as const;
+    row.forEach((id, index) => {
+      const placed = placement(id);
+      expect(placed.y).toBe(placement('def').y);
+      if (index > 0) {
+        expect(placed.x).toBeGreaterThan(placement(row[index - 1] ?? 'def').x);
+      }
     });
-    expect(svg).toContain('>ENTER<');
+  });
+
+  it('puts the panel legends of the function keys above them', () => {
+    expect(placement('f1').spec.legend).toBe('!');
+    expect(placement('f2').spec.legend).toBe('"');
+    expect(placement('f3').spec.legend).toBe('#');
+    expect(placement('f4').spec.legend).toBe('$');
+    expect(placement('f5').spec.legend).toBe('%');
+    expect(placement('f6').spec.legend).toBe('&');
+    expect(placement('on').spec.legend).toBe('BREAK');
+    const svg = deviceSvg();
+    expect(svg).toContain('>POWER<');
+    expect(svg).toContain('>BREAK<');
+  });
+
+  it('leaves column 10 empty in rows 2 and 3, as the reference does', () => {
+    // Row 2: the key after L is the pad's 4, two columns later,
+    // less row 2's stagger.
+    expect(placement('4').x - placement('l').x).toBe(127);
+    expect(placement('1').x - placement('rparen').x).toBe(94);
+  });
+
+  it('staggers the letter rows like a typewriter, as measured from the reference', () => {
+    expect(placement('a').x - placement('q').x).toBe(17);
+    expect(placement('z').x - placement('q').x).toBe(50);
+    expect(placement('sml').x - placement('q').x).toBe(50);
+  });
+
+  it('keeps the numeric pad and the right column in straight columns', () => {
+    expect(placement('4').x).toBe(placement('7').x);
+    expect(placement('1').x).toBe(placement('7').x);
+    expect(placement('0').x).toBe(placement('7').x);
+    expect(placement('mode').x).toBe(placement('cl').x);
+    expect(placement('right').x).toBe(placement('cl').x);
+  });
+
+  it('gives SPACE two columns and ENTER its measured place in row 4', () => {
+    expect(placement('space').width).toBe(134);
+    expect(placement('down').x - placement('space').x).toBe(144);
+    expect(placement('enter').x).toBe(603);
+    expect(placement('enter').width).toBe(126);
+  });
+
+  it('splits the cursor keys between row 4 and the right column', () => {
+    expect(placement('up').y).toBe(placement('space').y);
+    expect(placement('down').y).toBe(placement('space').y);
+    expect(placement('left').x).toBe(placement('cl').x);
+    expect(placement('right').x).toBe(placement('cl').x);
+    expect(placement('left').spec.legend).toBe('DEL');
+    expect(placement('right').spec.legend).toBe('INS');
+    expect(placement('up').spec.legend).toBe('√');
+    expect(placement('down').spec.legend).toBe('π');
+  });
+
+  it('ends the numeric pad with 0, the point, = and +', () => {
+    const row = ['0', 'dot', 'equals', 'plus'] as const;
+    row.forEach((id, index) => {
+      expect(placement(id).y).toBe(placement('enter').y);
+      if (index > 0) {
+        expect(placement(id).x).toBeGreaterThan(placement(row[index - 1] ?? '0').x);
+      }
+    });
+    expect(placement('equals').spec.legend).toBe('@');
+  });
+
+  it('colors the keys as the SHARP does', () => {
+    expect(placement('q').spec.tone).toBe('dark');
+    expect(placement('7').spec.tone).toBe('light');
+    expect(placement('enter').spec.tone).toBe('light');
+    expect(placement('shift').spec.tone).toBe('orange');
+    expect(placement('cl').spec.tone).toBe('red');
+    const svg = deviceSvg();
+    expect(svg).toContain('class="key orange"');
+    expect(svg).toContain('class="key red"');
+  });
+
+  it('makes every key a focusable button carrying its id', () => {
+    const svg = deviceSvg();
+    KEY_PLACEMENTS.forEach((placed) => {
+      expect(svg).toContain(`data-key="${placed.spec.id}"`);
+    });
+    expect(svg).toContain('tabindex="0"');
+    expect(svg).toContain('role="button"');
+  });
+});
+
+describe('physical keyboard mapping', () => {
+  it('maps letters, digits and the symbol keys to themselves', () => {
+    expect(keyForPhysicalKey('q')).toBe('q');
+    expect(keyForPhysicalKey('Q')).toBe('q');
+    expect(keyForPhysicalKey('7')).toBe('7');
+    expect(keyForPhysicalKey('/')).toBe('slash');
+    expect(keyForPhysicalKey('*')).toBe('star');
+    expect(keyForPhysicalKey('-')).toBe('minus');
+    expect(keyForPhysicalKey('+')).toBe('plus');
+    expect(keyForPhysicalKey('=')).toBe('equals');
+    expect(keyForPhysicalKey('.')).toBe('dot');
+    expect(keyForPhysicalKey('(')).toBe('lparen');
+    expect(keyForPhysicalKey(')')).toBe('rparen');
+  });
+
+  it('maps the named physical keys', () => {
+    expect(keyForPhysicalKey(' ')).toBe('space');
+    expect(keyForPhysicalKey('Enter')).toBe('enter');
+    expect(keyForPhysicalKey('Escape')).toBe('cl');
+    expect(keyForPhysicalKey('Shift')).toBe('shift');
+    expect(keyForPhysicalKey('F1')).toBe('f1');
+    expect(keyForPhysicalKey('F6')).toBe('f6');
+    expect(keyForPhysicalKey('ArrowLeft')).toBe('left');
+    expect(keyForPhysicalKey('ArrowRight')).toBe('right');
+    expect(keyForPhysicalKey('ArrowUp')).toBe('up');
+    expect(keyForPhysicalKey('ArrowDown')).toBe('down');
+    expect(keyForPhysicalKey('Backspace')).toBe('left');
+    expect(keyForPhysicalKey('Delete')).toBe('left');
+  });
+
+  it('leaves the pointer-only keys unmapped, and nothing else', () => {
+    const unmapped = KEY_PLACEMENTS.filter(
+      (placed) => placed.spec.physicalKeys === undefined,
+    ).map((placed) => placed.spec.id);
+    expect(new Set(unmapped)).toEqual(
+      new Set<KeyId>(['off', 'on', 'def', 'mode', 'sml', 'rcl', 'updown']),
+    );
+    expect(keyForPhysicalKey('F7')).toBeUndefined();
+    expect(keyForPhysicalKey('Tab')).toBeUndefined();
   });
 });
