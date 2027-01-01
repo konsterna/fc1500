@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ANNUNCIATORS,
   deviceSvg,
   isKeyId,
   KEY_PLACEMENTS,
   keyForPhysicalKey,
+  LCD_GLASS,
   LCD_WINDOW,
   VIEW_BOX,
   type KeyId,
@@ -42,6 +44,54 @@ describe('device geometry', () => {
     const aspect = LCD_WINDOW.width / LCD_WINDOW.height;
     expect(aspect).toBeGreaterThan(20);
     expect(aspect).toBeLessThan(24);
+  });
+});
+
+describe('LCD glass and annunciators (#71, SPEC 5.1)', () => {
+  it('gives the glass margins around the dot window on every side', () => {
+    expect(LCD_WINDOW.x).toBeGreaterThan(LCD_GLASS.x);
+    expect(LCD_WINDOW.y).toBeGreaterThan(LCD_GLASS.y);
+    expect(LCD_WINDOW.x + LCD_WINDOW.width).toBeLessThan(LCD_GLASS.x + LCD_GLASS.width);
+    expect(LCD_WINDOW.y + LCD_WINDOW.height).toBeLessThan(LCD_GLASS.y + LCD_GLASS.height);
+  });
+
+  it('puts the dot window in the lower part of the glass, under the strip', () => {
+    expect(LCD_WINDOW.y - LCD_GLASS.y).toBeGreaterThanOrEqual(30);
+  });
+
+  it('carries exactly the annunciators this machine has, in the reference order', () => {
+    expect(ANNUNCIATORS.map((annunciator) => annunciator.id)).toEqual([
+      'busy',
+      'shift',
+      'run',
+      'def',
+      'reserve',
+    ]);
+    expect(ANNUNCIATORS.map((annunciator) => annunciator.label)).toEqual([
+      'BUSY',
+      'SHIFT',
+      'RUN',
+      'DEF',
+      'RESERVE',
+    ]);
+  });
+
+  it('keeps the mode annunciators apart from BUSY and SHIFT, modes at the right', () => {
+    const xs = new Map(ANNUNCIATORS.map((annunciator) => [annunciator.id, annunciator.x]));
+    expect(xs.get('shift') ?? 0).toBeGreaterThan(xs.get('busy') ?? 0);
+    expect(xs.get('run') ?? 0).toBeGreaterThan((xs.get('shift') ?? 0) + 200);
+    expect(xs.get('def') ?? 0).toBeGreaterThan(xs.get('run') ?? 0);
+    expect(xs.get('reserve') ?? 0).toBeGreaterThan(xs.get('def') ?? 0);
+    expect(xs.get('reserve') ?? 0).toBeLessThan(LCD_GLASS.x + LCD_GLASS.width);
+  });
+
+  it('renders one annunciator element per entry, all unlit in the markup', () => {
+    const svg = deviceSvg();
+    ANNUNCIATORS.forEach((annunciator) => {
+      expect(svg).toContain(`data-annunciator="${annunciator.id}"`);
+      expect(svg).toContain(`>${annunciator.label}<`);
+    });
+    expect(svg).not.toContain('annunciator lit');
   });
 });
 

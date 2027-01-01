@@ -121,11 +121,15 @@ const displayPattern = (session: Session, frame: number): LitPattern => {
   );
 };
 
-/** The shell's mutable holder: the session value and the self test's remaining frames. */
+/** The shell's mutable holder: the session value, the self test's remaining frames, and the BUSY segment's remaining frames. */
 type Holder = {
   session: Session;
   selfTest: number;
+  busy: number;
 };
+
+/** How long BUSY stays lit after an evaluation, in frames: the core answers within the key press, so the segment is held briefly, as the reference machine's execution time held it. */
+const BUSY_FRAMES = 24;
 
 /** Shows the RESERVE assignments on the function keys' tops, in place of F1 to F6 (SPEC 5.6). */
 const syncKeyTops = (device: HTMLDivElement, session: Session): void => {
@@ -258,11 +262,23 @@ const wireKeys = (
 };
 
 /** Runs the display: the session's frame, stepped toward with persistence, at the display's own pace. */
-const startDisplay = (canvas: HTMLCanvasElement, holder: Holder): void => {
+const startDisplay = (canvas: HTMLCanvasElement, device: HTMLDivElement, holder: Holder): void => {
   const context = canvas.getContext('2d');
   if (context === null) {
     return;
   }
+  const annunciators = Array.from(device.querySelectorAll('[data-annunciator]')).map(
+    (element) => ({ id: element.getAttribute('data-annunciator') ?? '', element }),
+  );
+  const syncAnnunciators = (session: Session): void => {
+    const busyLit = session.power && (holder.selfTest > 0 || holder.busy > 0);
+    annunciators.forEach(({ id, element }) => {
+      const lit =
+        session.power &&
+        (id === session.mode || (id === 'shift' && session.shift) || (id === 'busy' && busyLit));
+      element.classList.toggle('lit', lit);
+    });
+  };
   const tick = (intensities: Intensities, frame: number): void => {
     fitCanvas(canvas);
     const session = holder.session;
@@ -275,6 +291,10 @@ const startDisplay = (canvas: HTMLCanvasElement, holder: Holder): void => {
     } else {
       target = displayPattern(session, frame);
     }
+    if (holder.busy > 0) {
+      holder.busy -= 1;
+    }
+    syncAnnunciators(session);
     const next = stepIntensities(intensities, target, RETENTION);
     drawLcd(canvas, context, next, CONTRAST);
     const label = session.power ? displayWindow(session).text : '';
@@ -311,10 +331,15 @@ if (root !== null) {
   canvas.style.setProperty('height', `${String((LCD_WINDOW.height / VIEW_BOX.height) * 100)}%`);
   device.append(canvas);
   root.append(heading, status, device);
-  const holder: Holder = { session: initialSession, selfTest: 0 };
+  const holder: Holder = { session: initialSession, selfTest: 0, busy: 0 };
   const dispatch = (next: Session): void => {
     if (next.power && !holder.session.power) {
       holder.selfTest = SELF_TEST_FRAMES;
+    }
+    // A fresh message means the core just ran (an evaluation,
+    // a definition entry, a RESERVE outcome): light BUSY.
+    if (next.message !== null && next.message !== holder.session.message) {
+      holder.busy = BUSY_FRAMES;
     }
     holder.session = next;
     syncKeyTops(device, next);
@@ -323,5 +348,5 @@ if (root !== null) {
       ?.classList.toggle('latched', next.shift);
   };
   wireKeys(device, holder, dispatch);
-  startDisplay(canvas, holder);
+  startDisplay(canvas, device, holder);
 }

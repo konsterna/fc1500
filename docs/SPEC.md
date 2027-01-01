@@ -397,6 +397,8 @@ The device is the shell around the machine of section 1: the LCD (156 x 7 dots),
 
 The LCD shows one line of 26 characters in the font of ADR 0011. What the line shows is one of: the mode's readiness text (5.3) when the input line is empty, the input line being edited, or a message - a result or an error - after ENTER. A line longer than 26 characters is windowed: an input line is shown so the cursor stays visible, a message from its first character.
 
+The dot line sits in the lower part of the glass, with margins on every side. Along the top of the glass, above the dot line, runs a strip of fixed annunciator segments: BUSY, SHIFT, RUN, DEF, RESERVE - only what this machine has (there are no angle units, because FUNDAMENTAL has no trigonometry, and no lowercase mark, because its source is uppercase-only). While the power is on, exactly one of RUN, DEF, RESERVE is lit, naming the mode; SHIFT is lit while the shift latch holds (5.3); BUSY is lit while the machine evaluates, and during the power-on self test (5.2). While the power is off the whole glass is dark, the segments showing only as the faint ghosts printed in the glass.
+
 A value is displayed in the notation of 6.2, with the boolean and nil literals in the display's uppercase canonical form: an integer in decimal, `TRUE`, `FALSE`, `NIL`, a text value as a quoted literal with the escapes of 2.1, `(v1 v2 ... vn)` for a list, `(v1 . v2)` for a pair that is not a list, and `<CLOSURE>` for a closure.
 
 ### 5.2 Power

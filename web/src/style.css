@@ -70,6 +70,24 @@ body {
   fill: #9aa578;
 }
 
+.device .lcd-glass {
+  fill: #9aa578;
+  stroke: #6d7355;
+  stroke-width: 1;
+}
+
+.device .annunciator {
+  fill: #2e331f;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  opacity: 0.13;
+}
+
+.device .annunciator.lit {
+  opacity: 0.92;
+}
+
 .device .key {
   cursor: pointer;
 }
