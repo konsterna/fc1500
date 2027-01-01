@@ -176,12 +176,17 @@ jobs:
       # the bridge with the cross compiler and copies all.js
       # into web/public/core/. The Emscripten environment is
       # sourced because configuring the JavaScript backend
-      # probes the target.
+      # probes the target. The script is run through bash
+      # explicitly: it is stored in git without an executable
+      # bit (mode 100644 - the API pushes that created it do
+      # not carry one), so ./build.sh is Permission denied in a
+      # fresh checkout, as the first run of this workflow
+      # showed.
       - name: Build the Haskell bridge
         working-directory: shell
         run: |
           source "$HOME/.emsdk/emsdk_env.sh"
-          ./build.sh
+          bash ./build.sh
 
       - name: Build the site
         working-directory: web
