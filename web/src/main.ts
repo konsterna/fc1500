@@ -33,10 +33,13 @@ import { attemptLoad, savedText } from './programfile';
 import {
   createInspector,
   DEFAULT_SOURCE,
+  frameDetail,
+  frameHeadline,
   pause,
   refresh,
   resetInspector,
   runTick,
+  selectFrame,
   setSource,
   startRun,
   stepOnce,
@@ -454,7 +457,19 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   const stackPre = makeRegister('inspector-s', 'S');
   const envPre = makeRegister('inspector-e', 'E');
   const controlPre = makeRegister('inspector-c', 'C');
-  const dumpPre = makeRegister('inspector-d', 'D');
+  // The dump (SPEC 5.7) is a list of frames, not a register
+  // text: one button per frame, and under it the selected
+  // frame's saved registers.
+  const dumpBox = document.createElement('div');
+  const dumpCaption = document.createElement('h3');
+  dumpCaption.append(document.createTextNode('D'));
+  const framesBox = document.createElement('div');
+  framesBox.setAttribute('id', 'inspector-d');
+  framesBox.classList.add('inspector-frames');
+  const frameDetailPre = document.createElement('pre');
+  frameDetailPre.setAttribute('id', 'inspector-frame-detail');
+  dumpBox.append(dumpCaption, framesBox, frameDetailPre);
+  registers.append(dumpBox);
   section.append(heading, source, controls, status, registers);
   root.append(section);
 
@@ -466,7 +481,26 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
     stackPre.textContent = registerText(state.snapshot?.stack);
     envPre.textContent = registerText(state.snapshot?.env);
     controlPre.textContent = registerText(state.snapshot?.control);
-    dumpPre.textContent = registerText(state.snapshot?.dump);
+    const frames = state.snapshot?.dump ?? [];
+    const buttons = frames.map((frame, index) => {
+      const button = document.createElement('button');
+      button.setAttribute('type', 'button');
+      button.classList.add('inspector-frame');
+      if (index === state.selectedFrame) {
+        button.classList.add('selected');
+      }
+      button.setAttribute('aria-pressed', index === state.selectedFrame ? 'true' : 'false');
+      button.append(document.createTextNode(frameHeadline(frame)));
+      blurOnClick(button);
+      button.addEventListener('click', () => {
+        holder.state = selectFrame(holder.state, index);
+        render();
+      });
+      return button;
+    });
+    framesBox.replaceChildren(...buttons);
+    const selected = frames.at(state.selectedFrame);
+    frameDetailPre.textContent = selected === undefined ? '' : frameDetail(selected);
   };
   const stopTimer = (): void => {
     if (timer !== undefined) {
