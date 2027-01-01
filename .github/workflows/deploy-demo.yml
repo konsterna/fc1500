@@ -6,14 +6,11 @@ name: Deploy demo
 # JavaScript cross compiler, which that image does not have.
 # So GitHub Actions builds the site - the same steps a local
 # build runs - and wrangler deploys the finished directory to
-# the Pages project. docs/deployment.md records the design
-# and the one-time account setup, which is the repository
-# owner's.
+# the Pages project.
 #
 # The job is gated on the DEMO_DEPLOY repository variable:
-# until the owner has created the Pages project and the API
-# token (docs/deployment.md), the workflow stays off and no
-# run fails for a missing secret.
+# until the owner's one-time account setup exists, the
+# workflow stays off and no run fails for a missing secret.
 #
 # Actions are pinned to full commit SHAs, never tags, as in
 # ci.yml.

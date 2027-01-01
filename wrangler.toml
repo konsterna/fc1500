@@ -5,6 +5,6 @@
 # in GitHub Actions and uploads the finished directory with
 # wrangler; Pages' own Git integration is not used, because
 # its build image has no GHC JavaScript toolchain for the
-# Haskell bridge. See docs/deployment.md.
+# Haskell bridge.
 name = "fc1500"
 pages_build_output_dir = "web/dist"
