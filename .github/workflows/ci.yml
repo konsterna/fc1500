@@ -21,10 +21,10 @@ jobs:
         working-directory: core
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up GHC and cabal
-        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: "9.12.2"
           cabal-version: "3.16.1.0"
@@ -72,7 +72,7 @@ jobs:
       contents: read
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -88,7 +88,7 @@ jobs:
 
       - name: Set up GHC and cabal
         if: steps.deps.outputs.changed == 'true'
-        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: "9.12.2"
           cabal-version: "3.16.1.0"
@@ -101,7 +101,7 @@ jobs:
       # near cache serve when only the freeze hash differs.
       - name: Cache the cabal-audit build
         if: steps.deps.outputs.changed == 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cabal/packages
@@ -147,18 +147,18 @@ jobs:
         working-directory: web
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # pnpm is pinned exactly, as it is locally; the repository
       # has no packageManager field for the action to read.
       - name: Set up pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "12.29.0"
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.1"
 
