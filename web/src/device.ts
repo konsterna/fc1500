@@ -22,13 +22,53 @@
  * reads as an object rather than a diagram.
  */
 
-/** Geometry of the LCD window inside the SVG viewBox. */
+/**
+ * Geometry of the LCD glass inside the bezel: on the reference
+ * machine the glass is larger than the dot area on every side,
+ * the dot line sits in its lower part, and the annunciator
+ * strip runs along the top inside the glass (SPEC 5.1).
+ */
+export const LCD_GLASS = {
+  x: 112,
+  y: 48,
+  width: 724,
+  height: 80,
+} as const;
+
+/** Geometry of the dot window (the canvas) inside the glass: its lower part, under the annunciator strip. */
 export const LCD_WINDOW = {
   x: 124,
-  y: 72,
+  y: 88,
   width: 700,
   height: 32,
 } as const;
+
+/** The identity of one annunciator segment in the strip. */
+export type AnnunciatorId = 'busy' | 'shift' | 'run' | 'def' | 'reserve';
+
+/** One annunciator: its segment identity, its printed word, and the center of its place in the strip. */
+export type Annunciator = {
+  readonly id: AnnunciatorId;
+  readonly label: string;
+  readonly x: number;
+};
+
+/**
+ * The annunciator strip (SPEC 5.1): only what this machine has.
+ * The reference machine also carries angle units, a lowercase
+ * mark and RESERVE group numbers; FUNDAMENTAL has no
+ * trigonometry, its source is uppercase-only, and RESERVE
+ * assigns the six function keys directly, so none of those
+ * segments exist here. BUSY and SHIFT sit at the left, the
+ * three modes at the right, as on the reference.
+ */
+export const ANNUNCIATORS: readonly Annunciator[] = [
+  { id: 'busy', label: 'BUSY', x: 152 },
+  { id: 'shift', label: 'SHIFT', x: 224 },
+  { id: 'run', label: 'RUN', x: 646 },
+  { id: 'def', label: 'DEF', x: 706 },
+  { id: 'reserve', label: 'RESERVE', x: 782 },
+];
 
 /** The viewBox the whole device is drawn in: the body's 195 by 86 millimeters at six units per millimeter. */
 export const VIEW_BOX = { width: 1170, height: 516 } as const;
@@ -349,8 +389,13 @@ const keySvg = (placed: PlacedKey): string => {
 /** The shared surface definitions: metal and key-cap gradients, the panel sheen, and the grain that keeps the body from reading as flat color. */
 const DEFS = `<defs><linearGradient id="body-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dbde"/><stop offset="0.55" stop-color="#c2c5c9"/><stop offset="0.92" stop-color="#acaeb2"/><stop offset="1" stop-color="#97876c"/></linearGradient><linearGradient id="panel-grad" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="180"><stop offset="0" stop-color="#4d3a28"/><stop offset="0.5" stop-color="#33291f"/><stop offset="1" stop-color="#211a14"/></linearGradient><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/><stop offset="0.45" stop-color="#ffffff" stop-opacity="0.02"/><stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/></linearGradient><linearGradient id="panel-shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14100c" stop-opacity="0.28"/><stop offset="1" stop-color="#14100c" stop-opacity="0"/></linearGradient><linearGradient id="bezel-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d6d9"/><stop offset="1" stop-color="#a3a7aa"/></linearGradient><linearGradient id="brand-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f1e5"/><stop offset="1" stop-color="#c9c0aa"/></linearGradient><linearGradient id="key-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c443c"/><stop offset="0.55" stop-color="#2a2521"/><stop offset="1" stop-color="#171310"/></linearGradient><linearGradient id="key-light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ec"/><stop offset="0.55" stop-color="#ddd9d2"/><stop offset="1" stop-color="#bab6ab"/></linearGradient><linearGradient id="key-orange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0a844"/><stop offset="0.55" stop-color="#d07c26"/><stop offset="1" stop-color="#a35a16"/></linearGradient><linearGradient id="key-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d24f42"/><stop offset="0.55" stop-color="#b3372c"/><stop offset="1" stop-color="#87271e"/></linearGradient><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.6 0"/></filter></defs>`;
 
+/** One annunciator segment in the strip: its word, dark in the glass, lit or unlit by its class (the shell syncs the class). */
+const annunciatorSvg = (annunciator: Annunciator): string =>
+  `<text class="annunciator" data-annunciator="${annunciator.id}" x="${String(annunciator.x)}" y="71" text-anchor="middle">${escapeText(annunciator.label)}</text>`;
+
 /** The full device as one SVG string. */
 export const deviceSvg = (): string => {
   const keys = KEY_PLACEMENTS.map(keySvg).join('');
-  return `<svg viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}" role="img" aria-label="FLAT FC-1500" xmlns="http://www.w3.org/2000/svg">${DEFS}<rect class="body" x="8" y="8" width="1154" height="500" rx="28"/><rect class="grain" x="8" y="8" width="1154" height="500" rx="28" filter="url(#grain)" opacity="0.05"/><rect class="panel" x="8" y="8" width="1154" height="172" rx="28"/><rect class="panel" x="8" y="96" width="1154" height="84"/><rect class="sheen" x="8" y="8" width="1154" height="172" fill="url(#sheen)"/><rect class="panel-shadow" x="8" y="180" width="1154" height="9" fill="url(#panel-shadow)"/><text class="panel-note" x="40" y="30">HEAP SAFE GUARD / AUTO POWER OFF</text><text class="brand" x="884" y="84">FLAT</text><text class="model" x="884" y="112">FC-1500</text><text class="model-sub" x="884" y="134">FUNCTIONAL COMPUTER</text><rect class="bezel" x="96" y="38" width="756" height="100" rx="10"/><rect class="lcd-window" x="${String(LCD_WINDOW.x)}" y="${String(LCD_WINDOW.y)}" width="${String(LCD_WINDOW.width)}" height="${String(LCD_WINDOW.height)}"/><rect class="template" x="210" y="182" width="472" height="62" rx="6"/><text class="legend" x="1012" y="194" text-anchor="middle">POWER</text>${keys}</svg>`;
+  const annunciators = ANNUNCIATORS.map(annunciatorSvg).join('');
+  return `<svg viewBox="0 0 ${String(VIEW_BOX.width)} ${String(VIEW_BOX.height)}" role="img" aria-label="FLAT FC-1500" xmlns="http://www.w3.org/2000/svg">${DEFS}<rect class="body" x="8" y="8" width="1154" height="500" rx="28"/><rect class="grain" x="8" y="8" width="1154" height="500" rx="28" filter="url(#grain)" opacity="0.05"/><rect class="panel" x="8" y="8" width="1154" height="172" rx="28"/><rect class="panel" x="8" y="96" width="1154" height="84"/><rect class="sheen" x="8" y="8" width="1154" height="172" fill="url(#sheen)"/><rect class="panel-shadow" x="8" y="180" width="1154" height="9" fill="url(#panel-shadow)"/><text class="panel-note" x="40" y="30">HEAP SAFE GUARD / AUTO POWER OFF</text><text class="brand" x="884" y="84">FLAT</text><text class="model" x="884" y="112">FC-1500</text><text class="model-sub" x="884" y="134">FUNCTIONAL COMPUTER</text><rect class="bezel" x="96" y="38" width="756" height="100" rx="10"/><rect class="lcd-glass" x="${String(LCD_GLASS.x)}" y="${String(LCD_GLASS.y)}" width="${String(LCD_GLASS.width)}" height="${String(LCD_GLASS.height)}" rx="4"/><rect class="lcd-window" x="${String(LCD_WINDOW.x)}" y="${String(LCD_WINDOW.y)}" width="${String(LCD_WINDOW.width)}" height="${String(LCD_WINDOW.height)}"/>${annunciators}<rect class="template" x="210" y="182" width="472" height="62" rx="6"/><text class="legend" x="1012" y="194" text-anchor="middle">POWER</text>${keys}</svg>`;
 };

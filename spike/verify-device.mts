@@ -122,6 +122,21 @@ try {
   const clickKey = async (id: string): Promise<void> => {
     await page.locator(`.device .key[data-key="${id}"]`).click();
   };
+  const waitForAnnunciator = async (id: string, lit: boolean): Promise<void> => {
+    try {
+      await page.waitForFunction(
+        (args) =>
+          document
+            .querySelector(`[data-annunciator="${args.id}"]`)
+            ?.classList.contains('lit') === args.lit,
+        { id, lit },
+        { timeout: 5000 },
+      );
+    } catch {
+      throw new Error(`annunciator ${id} never became ${lit ? 'lit' : 'dark'}`);
+    }
+    console.log(`annunciator ${id}: ${lit ? 'lit' : 'dark'}`);
+  };
 
   await page.waitForFunction(() => Reflect.get(globalThis, 'fc1500') !== undefined, undefined, {
     timeout: 15000,
@@ -129,9 +144,23 @@ try {
   await waitForLabel('');
   await clickKey('on');
   await waitForLabel('RUN READY');
+  await waitForAnnunciator('run', true);
+  await waitForAnnunciator('def', false);
+
+  // The SHIFT latch lights its segment, and the key it
+  // modifies - here (, whose panel legend is < - spends it.
+  await clickKey('shift');
+  await waitForAnnunciator('shift', true);
+  await clickKey('lparen');
+  await waitForAnnunciator('shift', false);
+  await waitForLabel('<');
+  await clickKey('cl');
+  await waitForLabel('RUN READY');
 
   await clickKey('def');
   await waitForLabel('DEF READY');
+  await waitForAnnunciator('def', true);
+  await waitForAnnunciator('run', false);
   await page.keyboard.type('DEF FACT(N) = IF N = 0 THEN 1 ELSE N * FACT(N - 1)');
   await page.keyboard.press('Enter');
   await waitForLabel('FACT DEFINED');
@@ -142,6 +171,7 @@ try {
   await waitForLabel('RUN READY');
   await page.keyboard.type('FACT(5)');
   await page.keyboard.press('Enter');
+  await waitForAnnunciator('busy', true);
   await waitForLabel('120');
   // Let the persistence ghost of the typed line fade, so the
   // screenshot shows the settled result as a user sees it.
@@ -178,6 +208,8 @@ try {
 
   await clickKey('off');
   await waitForLabel('');
+  await waitForAnnunciator('run', false);
+  await waitForAnnunciator('busy', false);
   console.log('device scenario: power, DEF, RUN, RESERVE and the function key OK');
 
   // Press states (#20): a pointer press marks the key until
