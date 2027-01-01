@@ -11,6 +11,7 @@ module Fc1500.Machine
     Outcome (..),
     MachineState (..),
     DumpFrame (..),
+    StepResult (..),
     initialState,
     step,
     runMachine,

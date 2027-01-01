@@ -23,7 +23,20 @@ import {
   pressNamedKey,
   type Session,
 } from './session';
-import { loadCore } from './core';
+import { loadCore, loadInspect } from './core';
+import {
+  createInspector,
+  DEFAULT_SOURCE,
+  pause,
+  refresh,
+  resetInspector,
+  runTick,
+  setSource,
+  startRun,
+  stepOnce,
+  type InspectorState,
+  type Snapshot,
+} from './inspector';
 import './style.css';
 
 /**
@@ -310,6 +323,126 @@ const startDisplay = (canvas: HTMLCanvasElement, device: HTMLDivElement, holder:
   });
 };
 
+/** The inspector's status line: the counters, then where the run stands. */
+const inspectorStatusText = (snapshot: Snapshot): string => {
+  const head = `Steps ${String(snapshot.steps)} · Cells ${String(snapshot.cells)} · `;
+  switch (snapshot.status) {
+    case 'running':
+      return `${head}Running`;
+    case 'halted':
+      return `${head}Halted: ${snapshot.value}`;
+    case 'faulted':
+      return `${head}${snapshot.fault}`;
+  }
+};
+
+/** A register's entries, one per line, or its empty mark. */
+const registerText = (entries: readonly string[] | undefined): string =>
+  entries === undefined || entries.length === 0 ? '(empty)' : entries.join('\n');
+
+/**
+ * Mounts the inspector panel (SPEC 5.7) under the device:
+ * the program text, the Step / Run / Pause / Reset controls,
+ * and the S / E / C / D readouts. All state lives in
+ * inspector.ts; this is DOM wiring and the Run timer only.
+ */
+const mountInspector = (root: Element): void => {
+  const inspect = loadInspect();
+  const holder: { state: InspectorState } = {
+    state: refresh(createInspector(DEFAULT_SOURCE), inspect),
+  };
+
+  const section = document.createElement('section');
+  section.classList.add('inspector');
+  const heading = document.createElement('h2');
+  heading.append(document.createTextNode('Inspector'));
+  const source = document.createElement('textarea');
+  source.setAttribute('id', 'inspector-source');
+  source.setAttribute('rows', '14');
+  source.setAttribute('spellcheck', 'false');
+  source.setAttribute('aria-label', 'Assembly program');
+  source.value = DEFAULT_SOURCE;
+  const controls = document.createElement('div');
+  controls.classList.add('inspector-controls');
+  const makeButton = (id: string, label: string): HTMLButtonElement => {
+    const button = document.createElement('button');
+    button.setAttribute('id', id);
+    button.setAttribute('type', 'button');
+    button.append(document.createTextNode(label));
+    return button;
+  };
+  const stepButton = makeButton('inspector-step', 'Step');
+  const runButton = makeButton('inspector-run', 'Run');
+  const pauseButton = makeButton('inspector-pause', 'Pause');
+  const resetButton = makeButton('inspector-reset', 'Reset');
+  controls.append(stepButton, runButton, pauseButton, resetButton);
+  const status = document.createElement('p');
+  status.setAttribute('id', 'inspector-status');
+  const registers = document.createElement('div');
+  registers.classList.add('inspector-registers');
+  const makeRegister = (id: string, label: string): HTMLPreElement => {
+    const box = document.createElement('div');
+    const caption = document.createElement('h3');
+    caption.append(document.createTextNode(label));
+    const pre = document.createElement('pre');
+    pre.setAttribute('id', id);
+    box.append(caption, pre);
+    registers.append(box);
+    return pre;
+  };
+  const stackPre = makeRegister('inspector-s', 'S');
+  const envPre = makeRegister('inspector-e', 'E');
+  const controlPre = makeRegister('inspector-c', 'C');
+  const dumpPre = makeRegister('inspector-d', 'D');
+  section.append(heading, source, controls, status, registers);
+  root.append(section);
+
+  let timer: number | undefined;
+  const render = (): void => {
+    const state = holder.state;
+    status.textContent =
+      state.error ?? (state.snapshot === null ? '' : inspectorStatusText(state.snapshot));
+    stackPre.textContent = registerText(state.snapshot?.stack);
+    envPre.textContent = registerText(state.snapshot?.env);
+    controlPre.textContent = registerText(state.snapshot?.control);
+    dumpPre.textContent = registerText(state.snapshot?.dump);
+  };
+  const stopTimer = (): void => {
+    if (timer !== undefined) {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
+  };
+  const apply = (next: InspectorState): void => {
+    holder.state = next;
+    if (!next.running) {
+      stopTimer();
+    }
+    render();
+  };
+  stepButton.addEventListener('click', () => {
+    apply(stepOnce(holder.state, inspect));
+  });
+  runButton.addEventListener('click', () => {
+    apply(startRun(holder.state));
+    if (holder.state.running && timer === undefined) {
+      timer = window.setInterval(() => {
+        apply(runTick(holder.state, inspect));
+      }, 50);
+    }
+  });
+  pauseButton.addEventListener('click', () => {
+    apply(pause(holder.state));
+  });
+  resetButton.addEventListener('click', () => {
+    apply(resetInspector(holder.state, inspect));
+  });
+  source.addEventListener('change', () => {
+    apply(setSource(source.value, inspect));
+  });
+  render();
+};
+
 const root = document.querySelector('#app');
 if (root !== null) {
   const heading = document.createElement('h1');
@@ -349,4 +482,5 @@ if (root !== null) {
   };
   wireKeys(device, holder, dispatch);
   startDisplay(canvas, device, holder);
+  mountInspector(root);
 }

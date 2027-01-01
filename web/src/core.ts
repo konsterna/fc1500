@@ -1,8 +1,8 @@
 /**
- * The bridge to the Haskell core: the three synchronous
- * functions the shell's Haskell half registers on
- * globalThis.fc1500 (see shell/app/Main.hs), adapted to the
- * Core interface of session.ts.
+ * The bridge to the Haskell core: the synchronous functions
+ * the shell's Haskell half registers on globalThis.fc1500
+ * (see shell/app/Main.hs), adapted to the Core interface of
+ * session.ts and the InspectFunction of inspector.ts.
  *
  * The core's answers are validated, never trusted: a result
  * that is not exactly { ok: boolean, text: string } becomes a
@@ -39,4 +39,13 @@ export const loadCore = (): Core => {
     checkDefinition: (definition) => call(bridge?.checkDefinition, definition, ''),
     checkName: (definitions, name) => call(bridge?.checkName, definitions, name),
   };
+};
+
+/** The inspector's bridge call: a program text and a step count, answered by a snapshot text or an error line. */
+export type InspectFunction = (source: string, steps: string) => CoreResult;
+
+/** The inspect call the page booted with, read from the bridge global. */
+export const loadInspect = (): InspectFunction => {
+  const bridge = globalThis.fc1500;
+  return (source, steps) => call(bridge?.inspect, source, steps);
 };

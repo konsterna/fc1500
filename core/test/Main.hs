@@ -6,6 +6,7 @@ import AsmSpec qualified
 import CompileSpec qualified
 import DisplaySpec qualified
 import Fc1500 (machineName)
+import InspectSpec qualified
 import MachineSpec qualified
 import ParseSpec qualified
 import PreludeSpec qualified
@@ -29,5 +30,6 @@ main =
     SamplesSpec.spec
     DisplaySpec.spec
     SessionSpec.spec
+    InspectSpec.spec
     VectorSpec.spec
     VectorsSpec.spec
