@@ -1,0 +1,39 @@
+## 5. The device
+
+The device is the shell around the machine of section 1: the LCD (156 x 7 dots), the keyboard of ADR 0010, the modes (RUN, DEF, RESERVE) and the power keys. The plotter peripheral and the heap expansion module are milestone 0.5.0 and are not specified here yet.
+
+### 5.1 The display
+
+The LCD shows one line of 26 characters in the font of ADR 0011. What the line shows is one of: the mode's readiness text (5.3) when the input line is empty, the input line being edited, or a message - a result or an error - after ENTER. A line longer than 26 characters is windowed: an input line is shown so the cursor stays visible, a message from its first character.
+
+The dot line sits in the lower part of the glass, with margins on every side. Along the top of the glass, above the dot line, runs a strip of fixed annunciator segments: BUSY, SHIFT, RUN, DEF, RESERVE - only what this machine has (there are no angle units, because FUNDAMENTAL has no trigonometry, and no lowercase mark, because its source is uppercase-only). While the power is on, exactly one of RUN, DEF, RESERVE is lit, naming the mode; SHIFT is lit while the shift latch holds (5.3); BUSY is lit while the machine evaluates, and during the power-on self test (5.2). While the power is off the whole glass is dark, the segments showing only as the faint ghosts printed in the glass.
+
+A value is displayed in the notation of 6.2, with the boolean and nil literals in the display's uppercase canonical form: an integer in decimal, `TRUE`, `FALSE`, `NIL`, a text value as a quoted literal with the escapes of 2.1, `(v1 v2 ... vn)` for a list, `(v1 . v2)` for a pair that is not a list, and `<CLOSURE>` for a closure.
+
+### 5.2 Power
+
+The device starts off: the display is dark and no key acts except ON. ON lights every dot briefly (the power-on self test) and puts the device in RUN mode with an empty input line. OFF clears the display, the input line and the mode (the next power-on starts in RUN); definitions entered in DEF and assignments made in RESERVE are retained across power-off, as the panel's HEAP SAFE GUARD print promises. Retention is for the session: reloading the page starts with the standard prelude only.
+
+### 5.3 Modes and editing
+
+MODE cycles the modes in the order RUN, DEF, RESERVE. The DEF key selects DEF mode directly. The readiness text of an empty input line names the mode: `RUN READY`, `DEF READY`, or, in RESERVE before a function key is chosen, `RESERVE: SELECT KEY`.
+
+The input line is edited with the keyboard. A character key inserts its character at the cursor; SHIFT latches for the next key and gives the shifted character printed above the key on the panel - `<` and `>` on the parentheses, `,` on the minus key, and the rest as ADR 0010 transcribes them. The left and right keys move the cursor; SHIFT with the left key deletes the character before the cursor, SHIFT with the right key inserts a space at the cursor (the panel's DEL and INS). CL clears the input line. An evaluation result or error stays on the display until a key is pressed; a character key then starts a fresh line, while ENTER and CL return to the line that produced the message.
+
+### 5.4 RUN mode
+
+ENTER evaluates the input line as a FUNDAMENTAL expression (3.1) against the dictionary of the standard prelude and the definitions entered in DEF, under the default budgets (1.2, 1.4). The display shows the value (5.1), or the error: a text error as `TEXT ERROR <line>:<column> <message>`, a dictionary or entry error (3.7) as `ERROR: ` followed by the error's own words (for example `ERROR: UNDEFINED NAME FOO`, `ERROR: FACT TAKES 1, GOT 2`), and a machine fault as `ERROR: ` followed by the fault's display name (for example `ERROR: DIVISION BY ZERO`, `ERROR: HEAP FULL` for the cell budget of 1.2). The exact display texts are fixed by the core's display module and its tests.
+
+### 5.5 DEF mode
+
+ENTER enters the input line as one definition (3.1). A line that is not exactly one definition, a text error, or an entry error (3.7) is displayed as the error and nothing is entered. On success the display shows `<NAME> DEFINED` and the definition is in the dictionary from then on; redefining a name replaces it wholesale (3.6), the standard prelude included (3.8).
+
+### 5.6 RESERVE mode
+
+In RESERVE mode, pressing one of F1 to F6 selects that function key, and the display prompts `F<n>=` for a name. ENTER assigns the name to the key when the name is defined in the current dictionary, and shows `F<n> = <NAME>`; an undefined name is displayed as the error and changes nothing, and an empty name clears the assignment. In RUN mode, pressing an assigned function key types its name into the input line, so a definition is called by key and completed by hand. The function keys show their assignments on their tops in place of F1 to F6 - the shell's counterpart of the reference machine's slide-in template.
+
+### 5.7 The inspector
+
+Beside the device, the shell carries an inspector panel for assembly programs (section 2). The panel holds a program text, which the user may edit; loading it assembles the text, and an assembly error is shown in place of a state. For an assembled program the panel shows the machine's four registers S, E, C and D, the number of heap cells in use, and the step count, all in the display forms of this section: stack and environment values in the notation of 6.2, the control list as instruction lines with nested code in parentheses, and each dump frame as one line naming its kind, its saved stack and environment, and the head of its control list.
+
+The controls are Step, Run, Pause and Reset. Step advances the machine by one instruction; Run advances it at a fixed pace until Pause, a halt or a fault; Reset returns to the initial state. The states shown are the machine's own, produced by the step function of section 1 - the same function the conformance runner of section 6 is built on - so stepping a program in the inspector passes through exactly the states the runner passes through. On a fault the panel shows the state before the faulting instruction, with the step count including that instruction, since an executed instruction counts even when it faults (1.4). The panel is a teaching instrument, not part of the machine: it has no effect on the device session of 5.2 to 5.6, and the machine has no knowledge of it.
