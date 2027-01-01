@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { loadCheckProgram, loadCore, loadInspect } from '../src/core';
+import { loadCheckProgram, loadCore, loadInspect, loadPlotTrace, loadPlotTree } from '../src/core';
 
 afterEach(() => {
   globalThis.fc1500 = undefined;
@@ -94,5 +94,31 @@ describe('loadCheckProgram', () => {
   it('reports a malformed result as a core fault', () => {
     globalThis.fc1500 = { checkProgram: () => 'TWO' };
     expect(loadCheckProgram()('DEF F(X) = X')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
+  });
+});
+
+describe('the plotter calls (SPEC 5.9)', () => {
+  it('reports a missing core', () => {
+    globalThis.fc1500 = undefined;
+    expect(loadPlotTree()('1 + 2')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
+    expect(loadPlotTrace(() => '1300')('', '1 + 2')).toEqual({
+      ok: false,
+      text: 'ERROR: CORE NOT LOADED',
+    });
+  });
+
+  it('passes the expression to plotTree and the definitions, expression and budget to plotTrace', () => {
+    globalThis.fc1500 = {
+      plotTree: (expression) => ({ ok: true, text: `TREE ${expression}` }),
+      plotTrace: (definitions, expression, budget) => ({
+        ok: true,
+        text: `${definitions}|${expression}|${budget}`,
+      }),
+    };
+    expect(loadPlotTree()('1 + 2')).toEqual({ ok: true, text: 'TREE 1 + 2' });
+    expect(loadPlotTrace(() => '5200')('DEFS', 'FACT(3)')).toEqual({
+      ok: true,
+      text: 'DEFS|FACT(3)|5200',
+    });
   });
 });

@@ -15,6 +15,8 @@ declare global {
         readonly checkName?: (definitions: string, name: string) => unknown;
         readonly inspect?: (source: string, steps: string, budget: string) => unknown;
         readonly checkProgram?: (source: string) => unknown;
+        readonly plotTree?: (expression: string) => unknown;
+        readonly plotTrace?: (definitions: string, expression: string, budget: string) => unknown;
       }
     | undefined;
 }

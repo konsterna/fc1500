@@ -9,6 +9,7 @@ import Fc1500 (machineName)
 import InspectSpec qualified
 import MachineSpec qualified
 import ParseSpec qualified
+import PlotSpec qualified
 import PreludeSpec qualified
 import SamplesSpec qualified
 import SessionSpec qualified
@@ -30,6 +31,7 @@ main =
     SamplesSpec.spec
     DisplaySpec.spec
     SessionSpec.spec
+    PlotSpec.spec
     InspectSpec.spec
     VectorSpec.spec
     VectorsSpec.spec

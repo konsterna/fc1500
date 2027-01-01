@@ -23,3 +23,7 @@ Milestone 0.4.0 wires the Haskell core into the web shell for real: DEF must ent
 ## Amendment (2027-01-01): two operations added
 
 The bridge as built for #22 carried three operations. #23 added a fourth, `inspect` (ADR 0013), and #25 adds a fifth, `checkProgram`: the file text of a program file (SPEC 4.3) in, the definition count or the error line out, so a load is validated by the core before the shell replaces the definitions it holds. Both extensions followed the seam this ADR's consequences already described - one operation in the core's session module, one callback each - and the protocol and the statelessness are unchanged.
+
+## Amendment (2027-01-01): the plotter operations
+
+The plotter of SPEC 5.9 added two more operations, on the same terms: `plotTree(expression)` and `plotTrace(definitions, expression, budget)`. Both are total - what cannot be printed as a tree or a trace is the error line itself, which is what the plotter prints in its place - so both answer with a success carrying the lines to print. plotTrace takes the budget argument of the expansion amendment, like evaluate and inspect. The core module behind them is Fc1500.Plot; the trace walks the inspector's own replay, so the states it prints are the states of SPEC 5.7.

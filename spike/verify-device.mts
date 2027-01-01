@@ -350,6 +350,32 @@ try {
   await waitForLabel('ERROR: HEAP FULL');
   console.log('expansion scenario: heap fault, fitted success, removed fault OK');
 
+  // The plotter (#24, SPEC 5.9): the tree of an expression
+  // and the trace of a run go on the paper (the canvas's
+  // aria-label carries the paper's text), and a new sheet
+  // clears it.
+  const waitForPaper = async (fragment: string): Promise<void> => {
+    await page.waitForFunction(
+      (expected) =>
+        document.querySelector('#plotter-paper')?.getAttribute('aria-label')?.includes(expected) ??
+        false,
+      fragment,
+      { timeout: 15000 },
+    );
+  };
+  await page.locator('#plotter-expression').fill('1 + 2 * 3');
+  await page.locator('#plotter-tree').click();
+  await waitForPaper('+\n  1\n  *\n    2\n    3');
+  await page.locator('#plotter-expression').fill('LENGTH(BUILD(3))');
+  await page.locator('#plotter-trace').click();
+  await waitForPaper('HALT 3');
+  await page.locator('#plotter-clear').click();
+  const cleared = await page.locator('#plotter-paper').getAttribute('aria-label');
+  if (cleared !== '') {
+    throw new Error(`paper not cleared: ${JSON.stringify(cleared)}`);
+  }
+  console.log('plotter scenario: tree print, trace print and new sheet OK');
+
   // Press states (#20): a pointer press marks the key until
   // the pointer goes up, and a physical key press marks its
   // on-screen counterpart for exactly the press's duration.
