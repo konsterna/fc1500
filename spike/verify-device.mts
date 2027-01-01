@@ -12,7 +12,11 @@
 //   node spike/verify-device.mts
 //
 // Playwright is loaded through web's package.json, as in
-// verify-spike.mts.
+// verify-spike.mts. The browser engine is Chromium by
+// default; BROWSER=webkit runs the same scenario under
+// WebKit, the engine Safari is built on (milestone 0.6.0's
+// hardening pass) - a proxy for Safari, not a substitute
+// for a real-device check.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -32,13 +36,19 @@ const isPlaywrightModule = (value: unknown): value is PlaywrightModule =>
   typeof value.chromium === 'object' &&
   value.chromium !== null &&
   'launch' in value.chromium &&
-  typeof value.chromium.launch === 'function';
+  typeof value.chromium.launch === 'function' &&
+  'webkit' in value &&
+  typeof value.webkit === 'object' &&
+  value.webkit !== null &&
+  'launch' in value.webkit &&
+  typeof value.webkit.launch === 'function';
 
 const playwright: unknown = requireFromWeb('playwright');
 if (!isPlaywrightModule(playwright)) {
   throw new Error('the playwright module does not have the expected shape');
 }
-const { chromium } = playwright;
+const { chromium, webkit } = playwright;
+const browserType = process.env['BROWSER'] === 'webkit' ? webkit : chromium;
 
 const distDir = fileURLToPath(new URL('../web/dist', import.meta.url));
 
@@ -89,7 +99,7 @@ if (address === null || typeof address === 'string') {
   throw new Error('server has no port');
 }
 
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.goto(`http://127.0.0.1:${String(address.port)}/`);
@@ -417,6 +427,54 @@ try {
   await page.locator('#guide-step-6').click();
   await waitForLabel('120');
   console.log('guide scenario: six steps to FACT by function key OK');
+
+  // Error display (milestone 0.6.0): a positioned message on
+  // both surfaces. On the LCD, a text error names its line
+  // and column; in the inspector, an assembly error names
+  // its line.
+  await page.keyboard.type('2 +');
+  await clickKey('enter');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('#lcd')
+        ?.getAttribute('aria-label')
+        ?.startsWith('TEXT ERROR 1:') ?? false,
+    undefined,
+    { timeout: 10000 },
+  );
+  console.log('lcd text error carries its position');
+  await clickKey('cl');
+  await page.locator('#inspector-source').fill('LDC 1\nBOGUS\nSTOP\n');
+  await page.evaluate(() => {
+    document
+      .querySelector('#inspector-source')
+      ?.dispatchEvent(new Event('change'));
+  });
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('#inspector-status')
+        ?.textContent?.includes('ASSEMBLY ERROR LINE 2') ?? false,
+    undefined,
+    { timeout: 10000 },
+  );
+  console.log('inspector assembly error carries its line');
+
+  // Accessibility (SPEC 5.11): the display announces its
+  // line, and the drawn keys work from the keyboard alone -
+  // focus a key, activate it with ENTER or SPACE.
+  const live = await page.locator('#lcd').getAttribute('aria-live');
+  if (live !== 'polite') {
+    throw new Error('the LCD canvas is not a live region');
+  }
+  await page.locator('.device .key[data-key="off"]').focus();
+  await page.keyboard.press('Enter');
+  await waitForLabel('');
+  await page.locator('.device .key[data-key="on"]').focus();
+  await page.keyboard.press(' ');
+  await waitForLabel('RUN READY');
+  console.log('keyboard-only power cycle: focus, ENTER off, SPACE on OK');
   console.log('device verification: PASS');
 } finally {
   await browser.close();
