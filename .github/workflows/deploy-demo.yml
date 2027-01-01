@@ -1,0 +1,79 @@
+name: Deploy demo
+
+# The public demo is a fully static site (web/dist), but it
+# cannot be built by Cloudflare Pages' own build image: the
+# Haskell bridge (web/public/core/all.js) needs GHC's
+# JavaScript cross compiler, which that image does not have.
+# So GitHub Actions builds the site - the same steps a local
+# build runs - and wrangler deploys the finished directory to
+# the Pages project. docs/deployment.md records the design
+# and the one-time account setup, which is the repository
+# owner's.
+#
+# The job is gated on the DEMO_DEPLOY repository variable:
+# until the owner has created the Pages project and the API
+# token (docs/deployment.md), the workflow stays off and no
+# run fails for a missing secret.
+#
+# Actions are pinned to full commit SHAs, never tags, as in
+# ci.yml.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy the demo to Cloudflare Pages
+    if: vars.DEMO_DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # The hosted runners carry ghcup; haskell-actions/setup
+      # installs native compilers only, so the cross compiler
+      # is installed with ghcup directly, at the same versions
+      # the local build uses.
+      - name: Set up the JavaScript GHC and cabal
+        run: |
+          export PATH="$HOME/.ghcup/bin:$PATH"
+          ghcup install ghc javascript-unknown-ghcjs-9.12.2
+          ghcup install cabal 3.16.1.0
+
+      - name: Build the Haskell bridge
+        working-directory: shell
+        run: |
+          export PATH="$HOME/.ghcup/bin:$PATH"
+          ./build.sh
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: "12.29.0"
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "26.15.1"
+
+      - name: Install JavaScript dependencies from the lockfile
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the site
+        working-directory: web
+        run: pnpm build
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.177.0"
+          command: pages deploy web/dist --project-name=fc1500

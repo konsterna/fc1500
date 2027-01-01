@@ -1,0 +1,10 @@
+# Cloudflare Pages configuration for the public demo.
+#
+# The project is deployed by the Deploy demo workflow
+# (.github/workflows/deploy-demo.yml), which builds the site
+# in GitHub Actions and uploads the finished directory with
+# wrangler; Pages' own Git integration is not used, because
+# its build image has no GHC JavaScript toolchain for the
+# Haskell bridge. See docs/deployment.md.
+name = "fc1500"
+pages_build_output_dir = "web/dist"
