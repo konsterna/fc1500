@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   deviceSvg,
+  isKeyId,
   KEY_PLACEMENTS,
   keyForPhysicalKey,
   LCD_WINDOW,
@@ -164,6 +165,17 @@ describe('keyboard layout (ADR 0010)', () => {
     });
     expect(svg).toContain('tabindex="0"');
     expect(svg).toContain('role="button"');
+  });
+
+  it('gives every key a label element the shell can rewrite (the RESERVE tops of #22)', () => {
+    expect(deviceSvg().match(/class="key-label"/g)).toHaveLength(65);
+  });
+
+  it('recognizes exactly the placed keys as key ids', () => {
+    expect(isKeyId('q')).toBe(true);
+    expect(isKeyId('enter')).toBe(true);
+    expect(isKeyId('bogus')).toBe(false);
+    expect(isKeyId('')).toBe(false);
   });
 });
 

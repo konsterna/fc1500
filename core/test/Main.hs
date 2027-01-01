@@ -4,11 +4,13 @@ module Main (main) where
 
 import AsmSpec qualified
 import CompileSpec qualified
+import DisplaySpec qualified
 import Fc1500 (machineName)
 import MachineSpec qualified
 import ParseSpec qualified
 import PreludeSpec qualified
 import SamplesSpec qualified
+import SessionSpec qualified
 import Test.Hspec (describe, hspec, it, shouldBe)
 import VectorSpec qualified
 import VectorsSpec qualified
@@ -25,5 +27,7 @@ main =
     ParseSpec.spec
     PreludeSpec.spec
     SamplesSpec.spec
+    DisplaySpec.spec
+    SessionSpec.spec
     VectorSpec.spec
     VectorsSpec.spec

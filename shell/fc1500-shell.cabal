@@ -1,0 +1,34 @@
+cabal-version:      3.0
+name:               fc1500-shell
+version:            0.1.0
+synopsis:           The FC-1500 device shell's Haskell half: the core, exposed to the web shell
+description:
+    The bridge between the fc1500-core library and the web
+    shell: a program compiled with GHC's JavaScript backend
+    that registers the device operations of SPEC section 5
+    (Fc1500.Session) on the page as callable functions, and
+    writes the core's health line, as the toolchain spike in
+    ../spike first proved out. See README.md in this directory
+    for the build steps.
+license:            MIT
+author:             konsterna
+maintainer:         konsterna
+category:           Language
+build-type:         Simple
+
+executable fc1500-shell
+    ghc-options:      -Wall -Werror
+    main-is:          Main.hs
+    hs-source-dirs:   app
+    build-depends:
+        base >= 4.19 && < 4.22,
+        fc1500-core,
+        text >= 2.0 && < 2.2
+
+    default-language: GHC2021
+
+    -- The JavaScript FFI below only exists under the JavaScript
+    -- backend; everywhere else this executable is not buildable,
+    -- so native builds skip it instead of failing.
+    if !arch(javascript)
+        buildable: False

@@ -1,10 +1,12 @@
-// Device spike verification: serve the built site (web/dist) and
-// check, in a real Chromium, that the SVG device renders with
-// its keys, and that the Canvas LCD runs its demonstration
-// cycle - the power-on self test at full brightness, a line of
-// text and a plotted curve at mid brightness, then the
-// persistence fade. Run `pnpm build` in web/ first, then, from
-// the repository root:
+// Device verification: serve the built site (web/dist) and
+// drive the whole device in a real Chromium - the acceptance
+// scenario of milestone 0.4.0. The device powers on, a
+// definition is entered in DEF, evaluated in RUN, assigned to
+// a function key in RESERVE, and called from that key, with
+// the LCD's line read through the canvas's aria-label (the
+// shell keeps it equal to the displayed line). The bridge
+// must be built first (shell/build.sh), then `pnpm build` in
+// web/, then, from the repository root:
 //
 //   web/node_modules/.bin/tsc -p spike/tsconfig.json
 //   node spike/verify-device.mts
@@ -100,62 +102,87 @@ try {
     throw new Error(`device renders ${String(keyCount)} keys, expected the 65 of ADR 0010`);
   }
 
-  // Sample the LCD darkness over time: the fraction of canvas
-  // pixels that are clearly darker than the LCD background. The
-  // demonstration cycle is ~0.7 s of self test, ~2.5 s of text,
-  // ~2.5 s of graphics and a ~1.2 s fade; nine seconds of
-  // samples must contain the high plateau, a mid-brightness
-  // text or graphics frame and the deep dip. Fractions, not
-  // absolute counts, so the check does not depend on the LCD
-  // window's size.
-  const darkFraction = async (): Promise<number> =>
-    page.evaluate(() => {
-      const canvas = document.querySelector<HTMLCanvasElement>('#lcd');
-      const context = canvas?.getContext('2d');
-      if (canvas === null || canvas === undefined || context === null || context === undefined) {
-        return -1;
-      }
-      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-      let dark = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const green = data[i + 1] ?? 255;
-        if (green < 100) {
-          dark += 1;
-        }
-      }
-      return dark / (data.length / 4);
-    });
-
-  const samples: Array<number> = [];
-  const deadline = Date.now() + 9000;
-  let screenshotTaken = false;
-  while (Date.now() < deadline) {
-    const value = await darkFraction();
-    samples.push(value);
-    if (!screenshotTaken && value > 0.03 && value < 0.35) {
-      await page.screenshot({ path: '/tmp/fc1500-device.png' });
-      screenshotTaken = true;
+  // The scenario. The LCD's line is read through the canvas's
+  // aria-label, which the shell keeps equal to the displayed
+  // line; every step waits for the line it must produce.
+  const lcdText = async (): Promise<string> =>
+    page.evaluate(() => document.querySelector('#lcd')?.getAttribute('aria-label') ?? '<none>');
+  const waitForLabel = async (expected: string): Promise<void> => {
+    try {
+      await page.waitForFunction(
+        (text) => document.querySelector('#lcd')?.getAttribute('aria-label') === text,
+        expected,
+        { timeout: 10000 },
+      );
+    } catch {
+      throw new Error(`LCD never showed ${JSON.stringify(expected)}; it shows ${JSON.stringify(await lcdText())}`);
     }
-    await page.waitForTimeout(90);
-  }
-  const peak = Math.max(...samples);
-  const trough = Math.min(...samples);
-  console.log(`lcd dark fraction: peak ${peak.toFixed(3)}, trough ${trough.toFixed(3)}, samples ${String(samples.length)}`);
-  if (peak < 0.45) {
-    throw new Error('self test never reached full brightness');
-  }
-  if (!samples.some((value) => value > 0.03 && value < 0.35)) {
-    throw new Error('no text or graphics frame observed');
-  }
-  if (trough > peak * 0.35) {
-    throw new Error('persistence fade not observed');
-  }
+    console.log(`lcd: ${JSON.stringify(expected)}`);
+  };
+  const clickKey = async (id: string): Promise<void> => {
+    await page.locator(`.device .key[data-key="${id}"]`).click();
+  };
 
-  // Press states (#20), checked after the screenshot sampling
-  // so the shot shows the device untouched: a pointer press
-  // marks the key until the pointer goes up, and a physical
-  // key press marks its on-screen counterpart for exactly the
-  // press's duration.
+  await page.waitForFunction(() => Reflect.get(globalThis, 'fc1500') !== undefined, undefined, {
+    timeout: 15000,
+  });
+  await waitForLabel('');
+  await clickKey('on');
+  await waitForLabel('RUN READY');
+
+  await clickKey('def');
+  await waitForLabel('DEF READY');
+  await page.keyboard.type('DEF FACT(N) = IF N = 0 THEN 1 ELSE N * FACT(N - 1)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('FACT DEFINED');
+
+  await clickKey('mode');
+  await waitForLabel('RESERVE: SELECT KEY');
+  await clickKey('mode');
+  await waitForLabel('RUN READY');
+  await page.keyboard.type('FACT(5)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('120');
+  // Let the persistence ghost of the typed line fade, so the
+  // screenshot shows the settled result as a user sees it.
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: '/tmp/fc1500-device.png' });
+
+  // CL first dismisses the result, then clears the line that
+  // produced it; the readiness text names the mode only on an
+  // empty line (SPEC 5.3).
+  await clickKey('cl');
+  await waitForLabel('FACT(5)');
+  await clickKey('cl');
+  await waitForLabel('RUN READY');
+  await clickKey('mode');
+  await clickKey('mode');
+  await waitForLabel('RESERVE: SELECT KEY');
+  await clickKey('f1');
+  await waitForLabel('F1=');
+  await page.keyboard.type('FACT');
+  await page.keyboard.press('Enter');
+  await waitForLabel('F1 = FACT');
+  const f1Top = await page.locator('.device .key[data-key="f1"] .key-label').textContent();
+  if (f1Top !== 'FACT') {
+    throw new Error(`F1 top shows ${JSON.stringify(f1Top)}, expected the assignment FACT`);
+  }
+  console.log('f1 top: FACT');
+
+  await clickKey('mode');
+  await waitForLabel('RUN READY');
+  await clickKey('f1');
+  await page.keyboard.type('(5)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('120');
+
+  await clickKey('off');
+  await waitForLabel('');
+  console.log('device scenario: power, DEF, RUN, RESERVE and the function key OK');
+
+  // Press states (#20): a pointer press marks the key until
+  // the pointer goes up, and a physical key press marks its
+  // on-screen counterpart for exactly the press's duration.
   const clKey = page.locator('.device .key[data-key="cl"]');
   await clKey.hover();
   await page.mouse.down();
@@ -176,7 +203,7 @@ try {
     throw new Error('physical Q did not press and release the Q key');
   }
   console.log('key press states: pointer and physical keyboard OK');
-  console.log('device spike verification: PASS');
+  console.log('device verification: PASS');
 } finally {
   await browser.close();
   server.close();

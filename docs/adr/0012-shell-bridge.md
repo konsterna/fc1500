@@ -1,0 +1,21 @@
+# ADR 0012: The shell bridge is a separate Haskell program exposing three synchronous functions
+
+Status: accepted (2027-01-01)
+
+## Context
+
+Milestone 0.4.0 wires the Haskell core into the web shell for real: DEF must enter definitions, RUN must evaluate, RESERVE must check names (SPEC section 5), and the answers are display lines the core alone can produce. The toolchain spike of #10 proved the core runs in a browser as a standalone program that writes one line into the page, but a working device needs the shell to call the core, synchronously, inside a key press, and render the returned line in the same frame. The questions are where that program lives and what its interface is. The spike directory declares itself a spike, not a product, so product code does not belong in it; and the core library itself is pure and platform-free, so JavaScript FFI does not belong in it either.
+
+## Decision
+
+- A new top-level program, `shell/` (package `fc1500-shell`), holds the bridge: the core library compiled with GHC's JavaScript backend, registering three synchronous callbacks on `globalThis.fc1500` - `evaluate(definitions, expression)`, `checkDefinition(definition)`, `checkName(definitions, name)` - each returning `{ ok, text }` with the display text of SPEC section 5. It also writes the core's health line, so the spike's browser check keeps passing against the program the page actually loads. `shell/build.sh` copies its output to `web/public/core/all.js`, as the spike's build did.
+- The operations themselves live in the core library (`Fc1500.Session`, with `Fc1500.Display` fixing the display texts), over source text: the shell holds the entered definitions as source - the program file format of SPEC section 4 is the source itself - and passes them with each call. The bridge is therefore stateless, the operations are testable with the native compiler, and the web shell decides nothing about the language: it renders what the core returns.
+- The web shell validates every bridge result structurally before use (`web/src/core.ts`): a malformed result becomes a core fault line and a missing bridge a not-loaded line, so the session state machine always has a core to call.
+- The callbacks are created with `GHC.JS.Foreign.Callback`'s `syncCallback1'` and `syncCallback2'`. That module exports the `Callback` type without its constructor, so the bridge recovers the wrapped `JSVal` with a coercion - `Callback` is a newtype over `JSVal`, for which the coercion is the representation identity. The callbacks must stay synchronous: an asynchronous bridge would force the session logic to render before the answer exists.
+- The spike in `spike/` is untouched and remains the toolchain's record; its build script is no longer the one that feeds the page.
+
+## Consequences
+
+- Building the page now requires building the bridge first (`shell/build.sh`, then `pnpm build` in `web/`); the generated `all.js` stays a gitignored build artifact.
+- Extending the device (the inspector of #23, persistence in 0.5.0) means adding operations to `Fc1500.Session` and one callback each - the protocol and the statelessness do not change.
+- The coercion is the one sharp edge: it is sound exactly as long as `Callback` remains a newtype over `JSVal`, which is its definition in the backend's base library. If a future GHC exports the constructor or an accessor, the coercion goes away.

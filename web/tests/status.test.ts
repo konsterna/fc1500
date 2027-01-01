@@ -10,11 +10,13 @@ describe('statusLine', () => {
   });
 
   it('reports the ready phase', () => {
-    expect(statusLine({ kind: 'ready' })).toBe('Ready.');
+    expect(statusLine({ kind: 'ready' })).toBe(
+      'The machine runs in the browser: DEF defines, RUN evaluates, RESERVE assigns the function keys.',
+    );
   });
 
-  it('boots into the scaffolding phase for now', () => {
-    expect(currentPhase).toEqual({ kind: 'scaffolding' });
+  it('boots into the ready phase', () => {
+    expect(currentPhase).toEqual({ kind: 'ready' });
   });
 
   it('names the device', () => {

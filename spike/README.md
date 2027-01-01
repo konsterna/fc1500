@@ -4,6 +4,8 @@ This directory is a toolchain spike, not a product. It proves the one route the 
 
 The spike program (`app/Main.hs`) takes the machine name from `fc1500-core`, computes 10! = 3628800 in Haskell, and writes "FLAT FC-1500 core online: 10! = 3628800" into the page's `#core-status` element through the JavaScript FFI. If that text appears in the browser, the whole chain works.
 
+Since milestone 0.4.0 the page loads the shell bridge in `../shell` instead of this spike; the bridge keeps the same health line, so the verification below still passes against it. This spike remains the toolchain's record. Running this build overwrites `web/public/core/all.js` with the spike program - rebuild `../shell` afterwards to restore the working device.
+
 ## Prerequisites
 
 - ghcup with the cross compiler installed: `ghcup install ghc --set javascript-unknown-ghcjs-9.12.2` (provides `javascript-unknown-ghcjs-ghc` and `javascript-unknown-ghcjs-ghc-pkg` on PATH). The native compiler is GHC 9.12.2 as well; the freeze files pin `base` 4.21 for both.

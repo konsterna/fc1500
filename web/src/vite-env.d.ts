@@ -1,1 +1,20 @@
 /// <reference types="vite/client" />
+
+/**
+ * The bridge the shell's Haskell half registers before the
+ * module loads (shell/app/Main.hs): three synchronous
+ * functions returning a result object, validated in core.ts
+ * before use. Absent when the page is served without the
+ * compiled core.
+ */
+declare global {
+  var fc1500:
+    | {
+        readonly evaluate?: (definitions: string, expression: string) => unknown;
+        readonly checkDefinition?: (definition: string) => unknown;
+        readonly checkName?: (definitions: string, name: string) => unknown;
+      }
+    | undefined;
+}
+
+export {};

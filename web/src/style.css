@@ -145,6 +145,11 @@ body {
   filter: brightness(0.78);
 }
 
+.device .key.latched {
+  transform: translateY(1px);
+  filter: brightness(0.85);
+}
+
 .device .key:focus {
   outline: none;
 }
