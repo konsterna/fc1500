@@ -6,7 +6,7 @@ The FC-1500 is an homage to the SHARP PC-1500 (1981): the form factor, the 26-ch
 
 ## Status
 
-Pre-1.0. The machine (SPEC sections 1 and 2), the FUNDAMENTAL language (SPEC section 3), the program file format (SPEC section 4) and the device shell (SPEC section 5) - the device itself in the browser, with its RUN, DEF and RESERVE modes, its inspector and its program files - are implemented, with a conformance suite and sample programs.
+Pre-1.0. The machine (SPEC sections 1 and 2), the FUNDAMENTAL language (SPEC section 3), the program file format (SPEC section 4) and the device shell (SPEC section 5) - the device itself in the browser, with its RUN, DEF and RESERVE modes, its inspector, its program files and library, its heap expansion module and its plotter - are implemented, with a conformance suite and sample programs.
 
 > **CAUTION:** Until 1.0.0, the FUNDAMENTAL language specification, the assembly specification and the program file format are unstable and carry no compatibility guarantee. The implementation, the language specification, the assembly specification and the file format are versioned independently under SemVer; 1.0.0 is the specification freeze.
 
