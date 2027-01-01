@@ -7,6 +7,8 @@ module Fc1500.Machine
   ( Config (..),
     defaultConfig,
     defaultCellBudget,
+    expandedConfig,
+    expandedCellBudget,
     Fault (..),
     Outcome (..),
     MachineState (..),
@@ -60,6 +62,21 @@ defaultConfig :: Config
 defaultConfig =
   Config
     { configCellBudget = defaultCellBudget,
+      configStepBudget = Nothing
+    }
+
+-- | The cell budget with the heap expansion module fitted
+-- (SPEC 5.8): four times the built-in heap.
+expandedCellBudget :: Int
+expandedCellBudget = 5200
+
+-- | The configuration with the heap expansion module fitted
+-- (SPEC 5.8): the expanded cell budget, and nothing else
+-- different.
+expandedConfig :: Config
+expandedConfig =
+  Config
+    { configCellBudget = expandedCellBudget,
       configStepBudget = Nothing
     }
 

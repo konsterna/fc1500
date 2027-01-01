@@ -10,7 +10,7 @@ The environment is a chain of heap cells, each holding one value and the rest of
 
 ### 1.2 The cell budget
 
-The real machine's 2.6 KB user area is expressed as a heap cell budget: the heap holds at most that many cells. The heap's cells are pair cells (CONS), closure cells (LDF) and environment cells, one for each environment extension (DUM, AP, RAP). Allocating beyond the budget is a machine fault, never a silent stop — but allocation first triggers garbage collection (1.5), so the fault fires only when the cells still in use fill the heap. The default budget is 1300 cells.
+The real machine's 2.6 KB user area is expressed as a heap cell budget: the heap holds at most that many cells. The heap's cells are pair cells (CONS), closure cells (LDF) and environment cells, one for each environment extension (DUM, AP, RAP). Allocating beyond the budget is a machine fault, never a silent stop — but allocation first triggers garbage collection (1.5), so the fault fires only when the cells still in use fill the heap. The default budget is 1300 cells; a run configuration may set a larger one, and the heap expansion module of 5.8 is the device's way of doing so.
 
 ### 1.3 Instructions (machine level)
 

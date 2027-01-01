@@ -27,7 +27,6 @@ import Fc1500.Machine
     Fault,
     MachineState (..),
     StepResult (..),
-    defaultConfig,
     initialState,
     step,
   )
@@ -81,14 +80,15 @@ inspectSteps config code = go (initialState code)
                 (stateSteps final)
             Right (Continue next) -> go next (remaining - 1)
 
--- | Assemble a program's source and step it under the
--- default configuration: the inspector panel's one call. An
--- assembly error is the left value, in display form.
-inspectSource :: Text -> Int -> Either Text Snapshot
-inspectSource source count =
+-- | Assemble a program's source and step it under the given
+-- configuration - the default, or the heap expansion
+-- module's (5.8): the inspector panel's one call. An assembly
+-- error is the left value, in display form.
+inspectSource :: Config -> Text -> Int -> Either Text Snapshot
+inspectSource config source count =
   case assemble source of
     Left err -> Left (displayAsmError err)
-    Right code -> Right (inspectSteps defaultConfig code count)
+    Right code -> Right (inspectSteps config code count)
 
 -- | Render a machine state as a snapshot with the given
 -- status and step count.

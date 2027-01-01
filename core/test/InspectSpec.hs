@@ -99,7 +99,7 @@ spec = do
           snapshotSteps snap `shouldBe` 77
 
     it "shows the state before a fault, counting the faulting instruction" $ do
-      case inspectSource "LDC 1\nLDC 0\nDIV\nSTOP\n" 10 of
+      case inspectSource defaultConfig "LDC 1\nLDC 0\nDIV\nSTOP\n" 10 of
         Left err -> fail (Text.unpack err)
         Right snap -> do
           case snapshotStatus snap of
@@ -111,12 +111,12 @@ spec = do
 
   describe "inspectSource" $ do
     it "reports an assembly error as a display line" $ do
-      inspectSource "BOGUS\n" 0
+      inspectSource defaultConfig "BOGUS\n" 0
         `shouldBe` Left "ASSEMBLY ERROR LINE 1: UNKNOWN MNEMONIC BOGUS"
 
   describe "snapshotText" $ do
     it "carries the halted outcome, one fact per line" $ do
-      case inspectSource factorialProgram 77 of
+      case inspectSource defaultConfig factorialProgram 77 of
         Left err -> fail (Text.unpack err)
         Right snap -> do
           let text = snapshotText snap

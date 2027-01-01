@@ -13,6 +13,7 @@ import {
   type LitPattern,
 } from './lcd';
 import {
+  budgetOf,
   deleteBackward,
   deleteForward,
   displayWindow,
@@ -21,6 +22,7 @@ import {
   moveCursor,
   pressKey,
   pressNamedKey,
+  setExpansion,
   type Session,
 } from './session';
 import { loadCheckProgram, loadCore, loadInspect } from './core';
@@ -360,8 +362,8 @@ const registerText = (entries: readonly string[] | undefined): string =>
  * and the S / E / C / D readouts. All state lives in
  * inspector.ts; this is DOM wiring and the Run timer only.
  */
-const mountInspector = (root: Element): void => {
-  const inspect = loadInspect();
+const mountInspector = (root: Element, currentBudget: () => string): void => {
+  const inspect = loadInspect(currentBudget);
   const holder: { state: InspectorState } = {
     state: refresh(createInspector(DEFAULT_SOURCE), inspect),
   };
@@ -561,6 +563,43 @@ const mountLibrary = (
   root.append(section);
 };
 
+/**
+ * Mounts the heap expansion module control (SPEC 5.8): a
+ * checkbox that fits or removes the module, through the
+ * session's dispatch so the LCD reports the change, and a
+ * status line naming the heap the machine now runs with.
+ */
+const mountExpansion = (
+  root: Element,
+  holder: Holder,
+  dispatch: (next: Session) => void,
+): void => {
+  const section = document.createElement('section');
+  section.classList.add('expansion-module');
+  const heading = document.createElement('h2');
+  heading.append(document.createTextNode('Expansion module'));
+  const label = document.createElement('label');
+  const toggle = document.createElement('input');
+  toggle.setAttribute('id', 'expansion-toggle');
+  toggle.setAttribute('type', 'checkbox');
+  label.append(toggle, document.createTextNode(' Heap expansion module'));
+  const status = document.createElement('p');
+  status.setAttribute('id', 'expansion-status');
+  const render = (): void => {
+    status.textContent = holder.session.expansion
+      ? 'Heap: 5200 cells (module fitted)'
+      : 'Heap: 1300 cells';
+  };
+  toggle.addEventListener('change', () => {
+    dispatch(setExpansion(holder.session, toggle.checked));
+    render();
+    toggle.blur();
+  });
+  section.append(heading, label, status);
+  root.append(section);
+  render();
+};
+
 const root = document.querySelector('#app');
 if (root !== null) {
   const heading = document.createElement('h1');
@@ -600,7 +639,8 @@ if (root !== null) {
   };
   wireKeys(device, holder, dispatch);
   startDisplay(canvas, device, holder);
-  mountInspector(root);
+  mountInspector(root, () => budgetOf(holder.session));
   mountProgramFile(root, holder, dispatch);
+  mountExpansion(root, holder, dispatch);
   mountLibrary(root, holder, dispatch);
 }

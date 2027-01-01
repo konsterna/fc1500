@@ -10,10 +10,10 @@
 declare global {
   var fc1500:
     | {
-        readonly evaluate?: (definitions: string, expression: string) => unknown;
+        readonly evaluate?: (definitions: string, expression: string, budget: string) => unknown;
         readonly checkDefinition?: (definition: string) => unknown;
         readonly checkName?: (definitions: string, name: string) => unknown;
-        readonly inspect?: (source: string, steps: string) => unknown;
+        readonly inspect?: (source: string, steps: string, budget: string) => unknown;
         readonly checkProgram?: (source: string) => unknown;
       }
     | undefined;

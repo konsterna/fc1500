@@ -14,7 +14,7 @@
 
 import type { Core, CoreResult } from './session';
 
-type BridgeFunction = (first: string, second: string) => unknown;
+type BridgeFunction = (first: string, second: string, third: string) => unknown;
 
 const isCoreResult = (value: unknown): value is CoreResult =>
   typeof value === 'object' &&
@@ -24,11 +24,16 @@ const isCoreResult = (value: unknown): value is CoreResult =>
   typeof value.ok === 'boolean' &&
   typeof value.text === 'string';
 
-const call = (fn: BridgeFunction | undefined, first: string, second: string): CoreResult => {
+const call = (
+  fn: BridgeFunction | undefined,
+  first: string,
+  second: string,
+  third: string,
+): CoreResult => {
   if (fn === undefined) {
     return { ok: false, text: 'ERROR: CORE NOT LOADED' };
   }
-  const result = fn(first, second);
+  const result = fn(first, second, third);
   return isCoreResult(result) ? result : { ok: false, text: 'ERROR: CORE FAULT' };
 };
 
@@ -36,19 +41,26 @@ const call = (fn: BridgeFunction | undefined, first: string, second: string): Co
 export const loadCore = (): Core => {
   const bridge = globalThis.fc1500;
   return {
-    evaluate: (definitions, expression) => call(bridge?.evaluate, definitions, expression),
-    checkDefinition: (definition) => call(bridge?.checkDefinition, definition, ''),
-    checkName: (definitions, name) => call(bridge?.checkName, definitions, name),
+    evaluate: (definitions, expression, budget) =>
+      call(bridge?.evaluate, definitions, expression, budget),
+    checkDefinition: (definition) => call(bridge?.checkDefinition, definition, '', ''),
+    checkName: (definitions, name) => call(bridge?.checkName, definitions, name, ''),
   };
 };
 
 /** The inspector's bridge call: a program text and a step count, answered by a snapshot text or an error line. */
 export type InspectFunction = (source: string, steps: string) => CoreResult;
 
-/** The inspect call the page booted with, read from the bridge global. */
-export const loadInspect = (): InspectFunction => {
+/**
+ * The inspect call the page booted with, read from the
+ * bridge global. The budget is read at each call from the
+ * given source - the device session's expansion state (SPEC
+ * 5.8) - so the inspector runs under the configuration the
+ * module selects, as the device does.
+ */
+export const loadInspect = (currentBudget: () => string): InspectFunction => {
   const bridge = globalThis.fc1500;
-  return (source, steps) => call(bridge?.inspect, source, steps);
+  return (source, steps) => call(bridge?.inspect, source, steps, currentBudget());
 };
 
 /** The program file check of SPEC 4.3: a file's text, answered by its definition count or an error line. */
@@ -57,5 +69,5 @@ export type CheckProgramFunction = (source: string) => CoreResult;
 /** The checkProgram call the page booted with, read from the bridge global. */
 export const loadCheckProgram = (): CheckProgramFunction => {
   const bridge = globalThis.fc1500;
-  return (source) => call(bridge?.checkProgram, source, '');
+  return (source) => call(bridge?.checkProgram, source, '', '');
 };
