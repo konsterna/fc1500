@@ -14,6 +14,7 @@ import PreludeSpec qualified
 import SamplesSpec qualified
 import SessionSpec qualified
 import Test.Hspec (describe, hspec, it, shouldBe)
+import TutorialSpec qualified
 import VectorSpec qualified
 import VectorsSpec qualified
 
@@ -31,6 +32,7 @@ main =
     SamplesSpec.spec
     DisplaySpec.spec
     SessionSpec.spec
+    TutorialSpec.spec
     PlotSpec.spec
     InspectSpec.spec
     VectorSpec.spec

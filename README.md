@@ -4,6 +4,8 @@ A functional pocket computer: an emulator of a fictional pocket computer built a
 
 The FC-1500 is an homage to the SHARP PC-1500 (1981): the form factor, the 26-character dot-matrix LCD, the keyboard layout and the mode keys are modelled on it. What is inside is different by design: there is no BASIC and no line-numbered procedure. A program is a set of definitions, and running a program is evaluating one expression.
 
+New to the machine? The [getting-started tutorial](docs/tutorial.md) walks through a first session - expressions, definitions, lists, the function keys, program files and the errors - and the demo page carries the same first steps as a guide that performs them for you.
+
 ## Status
 
 Pre-1.0. The machine (SPEC sections 1 and 2), the FUNDAMENTAL language (SPEC section 3), the program file format (SPEC section 4) and the device shell (SPEC section 5) - the device itself in the browser, with its RUN, DEF and RESERVE modes, its inspector, its program files and library, its heap expansion module and its plotter - are implemented, with a conformance suite and sample programs.
