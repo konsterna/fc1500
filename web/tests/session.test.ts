@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { KeyId } from '../src/device';
 import {
+  applyLoad,
   deleteBackward,
   deleteForward,
   displayWindow,
@@ -10,6 +11,7 @@ import {
   moveCursor,
   pressKey,
   pressNamedKey,
+  showMessage,
   type Core,
   type Session,
 } from '../src/session';
@@ -329,5 +331,35 @@ describe('inert and gated keys', () => {
   it('does nothing on ENTER with an empty line in DEF mode', () => {
     const session = pressKey(on(), 'def', fakeCore);
     expect(pressKey(session, 'enter', fakeCore)).toEqual(session);
+  });
+});
+
+describe('program file load (SPEC 4.3)', () => {
+  it('replaces the definitions, clears RESERVE and reports the count', () => {
+    const before = withFact();
+    const loaded = applyLoad(before, 'DEF GCD(A, B) = A', 1);
+    expect(loaded.definitions).toBe('DEF GCD(A, B) = A');
+    expect(loaded.reserve).toEqual([null, null, null, null, null, null]);
+    expect(loaded.reserveTarget).toBe(null);
+    expect(loaded.input).toBe('');
+    expect(loaded.message).toBe('LOADED 1 DEFINITION');
+  });
+
+  it('uses the plural for counts other than one', () => {
+    expect(applyLoad(on(), 'DEF F(X) = X\nLET Y = 3', 2).message).toBe('LOADED 2 DEFINITIONS');
+    expect(applyLoad(on(), '', 0).message).toBe('LOADED 0 DEFINITIONS');
+  });
+
+  it('keeps the power and mode of the session it lands in', () => {
+    const loaded = applyLoad(pressKey(on(), 'def', fakeCore), 'LET Y = 3', 1);
+    expect(loaded.power).toBe(true);
+    expect(loaded.mode).toBe('def');
+  });
+
+  it('shows an external message without touching the rest', () => {
+    const before = withFact();
+    const shown = showMessage(before, 'ERROR: BUILT-IN NAME CONS');
+    expect(shown.message).toBe('ERROR: BUILT-IN NAME CONS');
+    expect(shown.definitions).toBe(before.definitions);
   });
 });

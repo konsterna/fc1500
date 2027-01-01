@@ -19,3 +19,7 @@ Milestone 0.4.0 wires the Haskell core into the web shell for real: DEF must ent
 - Building the page now requires building the bridge first (`shell/build.sh`, then `pnpm build` in `web/`); the generated `all.js` stays a gitignored build artifact.
 - Extending the device (the inspector of #23, persistence in 0.5.0) means adding operations to `Fc1500.Session` and one callback each - the protocol and the statelessness do not change.
 - The coercion is the one sharp edge: it is sound exactly as long as `Callback` remains a newtype over `JSVal`, which is its definition in the backend's base library. If a future GHC exports the constructor or an accessor, the coercion goes away.
+
+## Amendment (2027-01-01): two operations added
+
+The bridge as built for #22 carried three operations. #23 added a fourth, `inspect` (ADR 0013), and #25 adds a fifth, `checkProgram`: the file text of a program file (SPEC 4.3) in, the definition count or the error line out, so a load is validated by the core before the shell replaces the definitions it holds. Both extensions followed the seam this ADR's consequences already described - one operation in the core's session module, one callback each - and the protocol and the statelessness are unchanged.

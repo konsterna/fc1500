@@ -3,7 +3,7 @@
 
 -- | The device shell's Haskell half: the fc1500-core library,
 -- compiled with GHC's JavaScript backend, exposed to the web
--- shell as four synchronous functions on @globalThis.fc1500@:
+-- shell as five synchronous functions on @globalThis.fc1500@:
 --
 -- * @evaluate(definitions, expression)@ - RUN mode (SPEC 5.4)
 -- * @checkDefinition(definition)@ - DEF mode (SPEC 5.5)
@@ -12,6 +12,9 @@
 --   0013): assemble the program and replay it from its
 --   initial state by at most the given number of steps; the
 --   text of a success is the snapshot in its line form.
+-- * @checkProgram(source)@ - a program file load (SPEC 4.3):
+--   the text of a success is the count of definitions the
+--   file holds.
 --
 -- Each returns @{ ok: true, text }@ with the display text of
 -- the result (for checkDefinition, the definition's name; for
@@ -32,7 +35,7 @@ import qualified Data.Text as Text
 import qualified Data.Text.Read as TextRead
 import Fc1500 (machineName)
 import Fc1500.Inspect (inspectSource, snapshotText)
-import Fc1500.Session (checkDefinition, checkName, evaluateExpression)
+import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
 import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2')
 import GHC.JS.Prim (JSVal, fromJSString, toJSString)
 import Unsafe.Coerce (unsafeCoerce)
@@ -53,9 +56,9 @@ foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
 foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
   errorResult :: JSVal -> IO JSVal
 
--- | Publish the four operations as @globalThis.fc1500@.
-foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect }; })"
-  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> IO ()
+-- | Publish the five operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, checkProgram) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, checkProgram: checkProgram }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
 
 -- | A text argument from the shell.
 fromText :: JSVal -> Text
@@ -111,11 +114,15 @@ main = do
   inspect <-
     syncCallback2' $ \source steps ->
       respond (fmap snapshotText (inspectSource (fromText source) (parseSteps (fromText steps))))
+  checkProg <-
+    syncCallback1' $ \source ->
+      respond (fmap (Text.pack . show) (checkProgram (fromText source)))
   registerCore
     (callbackValue evaluate)
     (callbackValue checkDef)
     (callbackValue checkNm)
     (callbackValue inspect)
+    (callbackValue checkProg)
   let message =
         Text.unpack machineName
           <> " core online: 10! = "

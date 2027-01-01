@@ -256,6 +256,60 @@ try {
   await waitForInspectorStatus('Steps 0');
   console.log('inspector scenario: step, run and reset OK');
 
+  // Program files (#25, SPEC section 4): the definitions on
+  // the device (FACT, with F1 assigned to it) save to a file
+  // whose text is the definitions themselves; a different
+  // program loads and runs; a file the core rejects changes
+  // nothing; and the saved file loaded back restores FACT -
+  // the save, load, evaluate round trip of SPEC 4.4.
+  await clickKey('on');
+  await waitForLabel('RUN READY');
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#program-save').click();
+  const download = await downloadPromise;
+  const savedPath = await download.path();
+  if (savedPath === null) {
+    throw new Error('the save download has no path');
+  }
+  const savedText = await readFile(savedPath, 'utf8');
+  const expectedSaved = 'DEF FACT(N) = IF N = 0 THEN 1 ELSE N * FACT(N - 1)\n';
+  if (savedText !== expectedSaved) {
+    throw new Error(`saved file is ${JSON.stringify(savedText)}, expected ${JSON.stringify(expectedSaved)}`);
+  }
+  console.log('program file: save writes the definitions verbatim');
+  await page.locator('#program-load').setInputFiles({
+    name: 'loaded.fundamental',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('REM LOADED\nDEF DOUBLE(N) = N * 2\nLET BASE = 21\n'),
+  });
+  await waitForLabel('LOADED 2 DEFINITIONS');
+  const f1AfterLoad = await page.locator('.device .key[data-key="f1"] .key-label').textContent();
+  if (f1AfterLoad !== 'F1') {
+    throw new Error(`F1 top after a load shows ${JSON.stringify(f1AfterLoad)}, expected the cleared F1`);
+  }
+  await page.keyboard.type('DOUBLE(BASE)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('42');
+  await page.locator('#program-load').setInputFiles({
+    name: 'bad.fundamental',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('DEF CONS(A, B) = A\n'),
+  });
+  await waitForLabel('ERROR: BUILT-IN NAME CONS');
+  await page.keyboard.type('DOUBLE(BASE)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('42');
+  await page.locator('#program-load').setInputFiles({
+    name: 'program.fundamental',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(savedText),
+  });
+  await waitForLabel('LOADED 1 DEFINITION');
+  await page.keyboard.type('FACT(5)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('120');
+  console.log('program file scenario: save, load, rejection and round trip OK');
+
   // Press states (#20): a pointer press marks the key until
   // the pointer goes up, and a physical key press marks its
   // on-screen counterpart for exactly the press's duration.

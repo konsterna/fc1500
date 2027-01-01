@@ -7,7 +7,7 @@ module SessionSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Fc1500.Session (checkDefinition, checkName, evaluateExpression)
+import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 isTextError :: Either Text a -> Bool
@@ -81,6 +81,39 @@ spec = do
 
     it "reports a malformed expression with the text error" $ do
       evaluateExpression "" "1 +" `shouldSatisfy` isTextError
+
+  describe "checkProgram" $ do
+    it "counts the definitions of a program file (4.3)" $ do
+      checkProgram "DEF F(X) = X\nLET Y = 3\nDEF G(A, B) = A + B"
+        `shouldBe` Right 3
+      checkProgram "DEF FACT(N) = IF N = 0 THEN 1 ELSE N * FACT(N - 1)"
+        `shouldBe` Right 1
+
+    it "accepts comments and blank lines between definitions" $ do
+      checkProgram "REM A HEADING\n\nDEF F(X) = X\nREM DONE\n"
+        `shouldBe` Right 1
+
+    it "accepts an empty file and a comments-only file (4.3)" $ do
+      checkProgram "" `shouldBe` Right 0
+      checkProgram "REM NOTHING HERE\n" `shouldBe` Right 0
+
+    it "does not check dictionary errors at load (4.3)" $ do
+      checkProgram "DEF F(X) = MISSING(X)" `shouldBe` Right 1
+      checkProgram "DEF F(X) = X\nDEF F(X) = X + 1" `shouldBe` Right 2
+
+    it "rejects a text error anywhere in the file" $ do
+      checkProgram "DEF F(X) = X\nDEF G(X) =" `shouldSatisfy` isTextError
+
+    it "rejects an entry error anywhere in the file" $ do
+      checkProgram "DEF F(X) = X\nDEF CONS(A, B) = A"
+        `shouldBe` Left "ERROR: BUILT-IN NAME CONS"
+      checkProgram "DEF F(X, X) = X"
+        `shouldBe` Left "ERROR: REPEATED PARAMETER X IN F"
+
+    it "round trip: definitions from a file evaluate as entered (4.4)" $ do
+      let program = "REM SAVED PROGRAM\nDEF DOUBLE(N) = N * 2\nLET BASE = 21"
+      checkProgram program `shouldBe` Right 2
+      evaluateExpression program "DOUBLE(BASE)" `shouldBe` Right "42"
 
   describe "checkName" $ do
     it "accepts prelude and entered names, functions included" $ do
