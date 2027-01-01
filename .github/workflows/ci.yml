@@ -53,9 +53,17 @@ jobs:
       - name: Run HLint
         run: hlint src test
 
-  # cabal-audit runs only when the Haskell dependency surface
+  # cabal-audit runs only when the frozen dependency set
   # changes, and it is report-only: findings land in the job
-  # summary and never fail the build.
+  # summary and never fail the build. The trigger is the
+  # freeze file alone, on purpose (#92): the audit's result is
+  # a function of the pinned dependency set, and every real
+  # dependency change regenerates the freeze - a .cabal change
+  # that does not move the freeze (a version bump, a module
+  # list) cannot change what the audit would say. Triggering
+  # on any .cabal change cost a from-source build of the tool
+  # (about 24 minutes) on pull requests that changed no
+  # dependency at all.
   cabal-audit:
     name: cabal-audit (dependency changes only, report-only)
     if: github.event_name == 'pull_request'
@@ -68,11 +76,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect Haskell dependency-surface changes
+      - name: Detect frozen dependency changes
         id: deps
         run: |
           if git diff --name-only "origin/${{ github.base_ref }}...HEAD" \
-            | grep -Eq '^core/(.+\.cabal|cabal\.project(\.freeze)?)$'; then
+            | grep -Eq '^core/cabal\.project\.freeze$'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -84,6 +92,24 @@ jobs:
         with:
           ghc-version: "9.12.2"
           cabal-version: "3.16.1.0"
+
+      # The tool is built from source (the install step
+      # below); the cache holds its built dependency store,
+      # keyed by the pinned tool commit and the frozen set it
+      # audits, so a dependency change rebuilds only what the
+      # change actually moved. The restore-keys prefix lets a
+      # near cache serve when only the freeze hash differs.
+      - name: Cache the cabal-audit build
+        if: steps.deps.outputs.changed == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+            ~/.cabal/bin
+          key: cabal-audit-ghc-9.12.2-075deb5dff271725276cc928642b377694ec6ea0-${{ hashFiles('core/cabal.project.freeze') }}
+          restore-keys: |
+            cabal-audit-ghc-9.12.2-075deb5dff271725276cc928642b377694ec6ea0-
 
       - name: Install cabal-audit
         if: steps.deps.outputs.changed == 'true'
