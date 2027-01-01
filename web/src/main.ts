@@ -23,7 +23,8 @@ import {
   pressNamedKey,
   type Session,
 } from './session';
-import { loadCore, loadInspect } from './core';
+import { loadCheckProgram, loadCore, loadInspect } from './core';
+import { attemptLoad, savedText } from './programfile';
 import {
   createInspector,
   DEFAULT_SOURCE,
@@ -443,6 +444,64 @@ const mountInspector = (root: Element): void => {
   render();
 };
 
+/**
+ * Mounts the program file panel (SPEC section 4) under the
+ * inspector: a Save button that downloads the entered
+ * definitions as program.fundamental, and a file picker whose
+ * text is offered to the core's check and, on acceptance,
+ * replaces the definitions through the session's dispatch -
+ * so the LCD reports the load exactly as SPEC 4.3 prescribes.
+ */
+const mountProgramFile = (
+  root: Element,
+  holder: Holder,
+  dispatch: (next: Session) => void,
+): void => {
+  const checkProgram = loadCheckProgram();
+  const section = document.createElement('section');
+  section.classList.add('program-file');
+  const heading = document.createElement('h2');
+  heading.append(document.createTextNode('Program file'));
+  const controls = document.createElement('div');
+  controls.classList.add('program-file-controls');
+  const saveButton = document.createElement('button');
+  saveButton.setAttribute('id', 'program-save');
+  saveButton.setAttribute('type', 'button');
+  saveButton.append(document.createTextNode('Save'));
+  const loadInput = document.createElement('input');
+  loadInput.setAttribute('id', 'program-load');
+  loadInput.setAttribute('type', 'file');
+  loadInput.setAttribute('accept', '.fundamental,text/plain');
+  loadInput.setAttribute('aria-label', 'Load a program file');
+  controls.append(saveButton, loadInput);
+  const status = document.createElement('p');
+  status.setAttribute('id', 'program-status');
+  section.append(heading, controls, status);
+  root.append(section);
+
+  saveButton.addEventListener('click', () => {
+    const blob = new Blob([savedText(holder.session)], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'program.fundamental';
+    anchor.click();
+    URL.revokeObjectURL(url);
+    status.textContent = 'Saved program.fundamental';
+  });
+  loadInput.addEventListener('change', () => {
+    const file = loadInput.files?.[0];
+    loadInput.value = '';
+    if (file === undefined) {
+      return;
+    }
+    void file.text().then((text) => {
+      dispatch(attemptLoad(holder.session, text, checkProgram));
+      status.textContent = holder.session.message ?? '';
+    });
+  });
+};
+
 const root = document.querySelector('#app');
 if (root !== null) {
   const heading = document.createElement('h1');
@@ -483,4 +542,5 @@ if (root !== null) {
   wireKeys(device, holder, dispatch);
   startDisplay(canvas, device, holder);
   mountInspector(root);
+  mountProgramFile(root, holder, dispatch);
 }

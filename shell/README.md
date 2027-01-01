@@ -1,11 +1,12 @@
 # Shell bridge: the Haskell core in the browser
 
-This directory is the device shell's Haskell half: the real `fc1500-core` library, compiled with **GHC's built-in JavaScript backend** (no standalone GHCJS, no other legacy route), exposed to the web shell in `../web` as four synchronous functions on `globalThis.fc1500`:
+This directory is the device shell's Haskell half: the real `fc1500-core` library, compiled with **GHC's built-in JavaScript backend** (no standalone GHCJS, no other legacy route), exposed to the web shell in `../web` as five synchronous functions on `globalThis.fc1500`:
 
 - `evaluate(definitions, expression)` - RUN mode (SPEC 5.4)
 - `checkDefinition(definition)` - DEF mode (SPEC 5.5)
 - `checkName(definitions, name)` - RESERVE mode (SPEC 5.6)
 - `inspect(source, steps)` - the inspector (SPEC 5.7, ADR 0013): assemble the program and replay it from its initial state by at most the given number of steps; the text of a success is the snapshot in its line form
+- `checkProgram(source)` - a program file load (SPEC 4.3): the text of a success is the count of definitions the file holds
 
 Each returns `{ ok: true, text }` with the display text of the result, or `{ ok: false, text }` with the display text of the error - the exact lines of SPEC section 5, produced by `Fc1500.Session`, `Fc1500.Inspect` and `Fc1500.Display` in the core, so the web shell renders them and decides nothing. The program also writes the core's health line into the page's `#core-status` element ("FLAT FC-1500 core online: 10! = 3628800"), the proof the toolchain spike in `../spike` established; that spike remains the toolchain's record, and this program is what the page actually loads.
 

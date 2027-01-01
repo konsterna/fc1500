@@ -2,7 +2,7 @@
 
 /**
  * The bridge the shell's Haskell half registers before the
- * module loads (shell/app/Main.hs): four synchronous
+ * module loads (shell/app/Main.hs): five synchronous
  * functions returning a result object, validated in core.ts
  * before use. Absent when the page is served without the
  * compiled core.
@@ -14,6 +14,7 @@ declare global {
         readonly checkDefinition?: (definition: string) => unknown;
         readonly checkName?: (definitions: string, name: string) => unknown;
         readonly inspect?: (source: string, steps: string) => unknown;
+        readonly checkProgram?: (source: string) => unknown;
       }
     | undefined;
 }

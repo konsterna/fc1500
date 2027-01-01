@@ -11,6 +11,7 @@
 module Fc1500.Session
   ( checkDefinition,
     checkName,
+    checkProgram,
     evaluateExpression,
   )
 where
@@ -65,6 +66,20 @@ checkDefinition source = do
       _ <- first displayCompileError (enterDefinition preludeDictionary definition)
       pure (definitionName definition)
     _ -> Left "ERROR: ONE DEFINITION AT A TIME"
+
+-- | Check a whole program file for a load (4.3): the text
+-- must parse, and every definition in it must enter over the
+-- prelude, or the file is rejected whole with the first
+-- error, in display form. Dictionary errors are not checked
+-- - they are reported only for definitions an evaluation
+-- reaches (3.7). On success, the number of definitions the
+-- file holds; an empty or comments-only file holds none and
+-- is valid.
+checkProgram :: Text -> Either Text Int
+checkProgram source = do
+  definitions <- first displayParseError (parseProgram source)
+  _ <- first displayCompileError (foldM enterDefinition preludeDictionary definitions)
+  pure (length definitions)
 
 -- | Evaluate one expression for RUN mode (5.4) against the
 -- entered definitions: the value in display form, or the

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { loadCore, loadInspect } from '../src/core';
+import { loadCheckProgram, loadCore, loadInspect } from '../src/core';
 
 afterEach(() => {
   globalThis.fc1500 = undefined;
@@ -71,5 +71,28 @@ describe('loadInspect', () => {
   it('turns malformed results into a core fault line', () => {
     globalThis.fc1500 = { inspect: () => ({ ok: true, text: 9 }) };
     expect(loadInspect()('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
+  });
+});
+
+describe('loadCheckProgram', () => {
+  it('reports the core as not loaded when the bridge is absent', () => {
+    expect(loadCheckProgram()('DEF F(X) = X')).toEqual({
+      ok: false,
+      text: 'ERROR: CORE NOT LOADED',
+    });
+  });
+
+  it('passes a well-formed result through, with its argument', () => {
+    globalThis.fc1500 = {
+      checkProgram: (source) => ({ ok: true, text: source === '' ? '0' : '1' }),
+    };
+    const checkProgram = loadCheckProgram();
+    expect(checkProgram('')).toEqual({ ok: true, text: '0' });
+    expect(checkProgram('DEF F(X) = X')).toEqual({ ok: true, text: '1' });
+  });
+
+  it('reports a malformed result as a core fault', () => {
+    globalThis.fc1500 = { checkProgram: () => 'TWO' };
+    expect(loadCheckProgram()('DEF F(X) = X')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
   });
 });

@@ -355,6 +355,33 @@ export const pressKey = (session: Session, key: KeyId, core: Core): Session =>
 export const pressNamedKey = (session: Session, key: KeyId, core: Core): Session =>
   activate(session, key, core, false);
 
+/**
+ * A program file load landing in the session (SPEC 4.3): the
+ * file's text - already validated by the core - replaces the
+ * entered definitions wholesale, the RESERVE assignments are
+ * cleared (they named the previous dictionary), the input
+ * line is emptied, and the display reports the count.
+ */
+export const applyLoad = (session: Session, text: string, count: number): Session => ({
+  ...session,
+  definitions: text,
+  reserve: [null, null, null, null, null, null],
+  reserveTarget: null,
+  input: '',
+  cursor: 0,
+  message: `LOADED ${String(count)} ${count === 1 ? 'DEFINITION' : 'DEFINITIONS'}`,
+});
+
+/**
+ * Shows a line produced outside the key machine - a rejected
+ * program file's error (SPEC 4.3) - as the session's message,
+ * leaving everything else as it stands.
+ */
+export const showMessage = (session: Session, text: string): Session => ({
+  ...session,
+  message: text,
+});
+
 /** What the LCD line shows, and where in it the cursor sits. */
 export type DisplayWindow = {
   readonly text: string;
