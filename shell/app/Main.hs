@@ -3,18 +3,23 @@
 
 -- | The device shell's Haskell half: the fc1500-core library,
 -- compiled with GHC's JavaScript backend, exposed to the web
--- shell as three synchronous functions on @globalThis.fc1500@:
+-- shell as four synchronous functions on @globalThis.fc1500@:
 --
 -- * @evaluate(definitions, expression)@ - RUN mode (SPEC 5.4)
 -- * @checkDefinition(definition)@ - DEF mode (SPEC 5.5)
 -- * @checkName(definitions, name)@ - RESERVE mode (SPEC 5.6)
+-- * @inspect(source, steps)@ - the inspector (SPEC 5.7, ADR
+--   0013): assemble the program and replay it from its
+--   initial state by at most the given number of steps; the
+--   text of a success is the snapshot in its line form.
 --
 -- Each returns @{ ok: true, text }@ with the display text of
 -- the result (for checkDefinition, the definition's name; for
 -- checkName, the empty text), or @{ ok: false, text }@ with
 -- the display text of the error - the exact lines of SPEC 5,
--- produced by "Fc1500.Session" and "Fc1500.Display", so the
--- web shell renders them and decides nothing.
+-- produced by "Fc1500.Session", "Fc1500.Inspect" and
+-- "Fc1500.Display", so the web shell renders them and decides
+-- nothing.
 --
 -- The program also writes the core's health line into the
 -- page's @#core-status@ element, as the toolchain spike in
@@ -24,7 +29,9 @@ module Main (main) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
+import qualified Data.Text.Read as TextRead
 import Fc1500 (machineName)
+import Fc1500.Inspect (inspectSource, snapshotText)
 import Fc1500.Session (checkDefinition, checkName, evaluateExpression)
 import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2')
 import GHC.JS.Prim (JSVal, fromJSString, toJSString)
@@ -46,9 +53,9 @@ foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
 foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
   errorResult :: JSVal -> IO JSVal
 
--- | Publish the three operations as @globalThis.fc1500@.
-foreign import javascript unsafe "((evaluate, checkDefinition, checkName) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName }; })"
-  registerCore :: JSVal -> JSVal -> JSVal -> IO ()
+-- | Publish the four operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> IO ()
 
 -- | A text argument from the shell.
 fromText :: JSVal -> Text
@@ -67,6 +74,15 @@ respond (Left err) = errorResult (toText err)
 respondUnit :: Either Text () -> IO JSVal
 respondUnit (Right ()) = okResult (toText "")
 respondUnit (Left err) = errorResult (toText err)
+
+-- | A step count from the shell: a decimal text, read
+-- structurally; anything else is zero, and the count is
+-- bounded so a stray request cannot replay forever.
+parseSteps :: Text -> Int
+parseSteps text =
+  case TextRead.decimal text of
+    Right (count, rest) | Text.null rest -> min count 1000000
+    _ -> 0
 
 -- | A value only Haskell computes here: the browser displays it,
 -- so a correct page proves the compiled core actually ran.
@@ -92,7 +108,14 @@ main = do
   checkNm <-
     syncCallback2' $ \definitions name ->
       respondUnit (checkName (fromText definitions) (fromText name))
-  registerCore (callbackValue evaluate) (callbackValue checkDef) (callbackValue checkNm)
+  inspect <-
+    syncCallback2' $ \source steps ->
+      respond (fmap snapshotText (inspectSource (fromText source) (parseSteps (fromText steps))))
+  registerCore
+    (callbackValue evaluate)
+    (callbackValue checkDef)
+    (callbackValue checkNm)
+    (callbackValue inspect)
   let message =
         Text.unpack machineName
           <> " core online: 10! = "

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { loadCore } from '../src/core';
+import { loadCore, loadInspect } from '../src/core';
 
 afterEach(() => {
   globalThis.fc1500 = undefined;
@@ -53,5 +53,23 @@ describe('loadCore', () => {
       globalThis.fc1500 = { evaluate: () => result };
       expect(loadCore().evaluate('', '1')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
     });
+  });
+});
+
+describe('loadInspect', () => {
+  it('reports the core as not loaded when the bridge is absent', () => {
+    expect(loadInspect()('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
+  });
+
+  it('passes the source and step count through and the result back', () => {
+    globalThis.fc1500 = {
+      inspect: (source, steps) => ({ ok: true, text: `${source}@${steps}` }),
+    };
+    expect(loadInspect()('DUM\n', '7')).toEqual({ ok: true, text: 'DUM\n@7' });
+  });
+
+  it('turns malformed results into a core fault line', () => {
+    globalThis.fc1500 = { inspect: () => ({ ok: true, text: 9 }) };
+    expect(loadInspect()('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
   });
 });

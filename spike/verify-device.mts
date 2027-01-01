@@ -212,6 +212,50 @@ try {
   await waitForAnnunciator('busy', false);
   console.log('device scenario: power, DEF, RUN, RESERVE and the function key OK');
 
+  // The inspector (#23): the panel opens on the factorial
+  // program of the conformance suite (vector 14). Three steps
+  // in, the control head is RAP; running to the end must land
+  // on the vector's own counts - 77 steps, 8 cells, halt 120 -
+  // which is the acceptance check that inspector stepping is
+  // the runner's stepping.
+  const waitForInspectorStatus = async (fragment: string): Promise<void> => {
+    try {
+      await page.waitForFunction(
+        (text) =>
+          document.querySelector('#inspector-status')?.textContent?.includes(text) ?? false,
+        fragment,
+        { timeout: 15000 },
+      );
+    } catch {
+      const actual = await page.locator('#inspector-status').textContent();
+      throw new Error(
+        `inspector status never showed ${JSON.stringify(fragment)}; it shows ${JSON.stringify(actual)}`,
+      );
+    }
+    console.log(`inspector: ${JSON.stringify(fragment)}`);
+  };
+  await waitForInspectorStatus('Steps 0');
+  await page.locator('#inspector-step').click();
+  await page.locator('#inspector-step').click();
+  await page.locator('#inspector-step').click();
+  await waitForInspectorStatus('Steps 3');
+  const controlAt3 = await page.locator('#inspector-c').textContent();
+  if (controlAt3 !== 'RAP\nSTOP') {
+    throw new Error(`inspector control after 3 steps is ${JSON.stringify(controlAt3)}, expected RAP then STOP`);
+  }
+  await page.locator('#inspector-run').click();
+  await waitForInspectorStatus('Halted: 120');
+  await waitForInspectorStatus('Steps 77');
+  await waitForInspectorStatus('Cells 8');
+  const stackAtHalt = await page.locator('#inspector-s').textContent();
+  if (stackAtHalt !== '120') {
+    throw new Error(`inspector stack at the halt is ${JSON.stringify(stackAtHalt)}, expected 120`);
+  }
+  await page.screenshot({ path: '/tmp/fc1500-inspector.png', fullPage: true });
+  await page.locator('#inspector-reset').click();
+  await waitForInspectorStatus('Steps 0');
+  console.log('inspector scenario: step, run and reset OK');
+
   // Press states (#20): a pointer press marks the key until
   // the pointer goes up, and a physical key press marks its
   // on-screen counterpart for exactly the press's duration.

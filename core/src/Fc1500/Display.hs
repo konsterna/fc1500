@@ -12,12 +12,14 @@ module Fc1500.Display
     displayParseError,
     displayCompileError,
     displayFault,
+    displayAsmError,
   )
 where
 
 import Data.Char (chr, ord)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Fc1500.Asm (AsmError (..))
 import Fc1500.Compile (CompileError (..))
 import Fc1500.Heap (Heap, ReadValue (..), readBack)
 import Fc1500.Lang (ParseError (..))
@@ -141,3 +143,42 @@ displayFault fault =
     ReturnInsideBranch -> "ERROR: RETURN IN BRANCH"
     MissingJoin -> "ERROR: MISSING JOIN"
     HaltWithEmptyStack -> "ERROR: EMPTY STACK"
+
+-- | An assembler error (SPEC 2.6) as the inspector's line:
+-- the line it was found on, then its words. The one error
+-- without a line, a cyclic block reference, stands alone.
+displayAsmError :: AsmError -> Text
+displayAsmError err =
+  case err of
+    CyclicReference label -> "ASSEMBLY ERROR: CYCLIC REFERENCE " <> label
+    _ -> "ASSEMBLY ERROR LINE " <> Text.pack (show (asmErrorLine err)) <> ": " <> asmErrorWords err
+  where
+    asmErrorLine e =
+      case e of
+        UnknownMnemonic line _ -> line
+        WrongArity line _ _ _ -> line
+        BadInteger line _ -> line
+        NegativeIndex line _ -> line
+        UnterminatedString line -> line
+        BadEscape line _ -> line
+        BadUnicodeEscape line _ -> line
+        MalformedLiteral line _ -> line
+        BadLabel line _ -> line
+        DuplicateLabel line _ -> line
+        UndefinedLabel line _ -> line
+        CyclicReference _ -> 0
+    asmErrorWords e =
+      case e of
+        UnknownMnemonic _ mnemonic -> "UNKNOWN MNEMONIC " <> mnemonic
+        WrongArity _ mnemonic expected actual ->
+          mnemonic <> " TAKES " <> Text.pack (show expected) <> ", GOT " <> Text.pack (show actual)
+        BadInteger _ token -> "NOT AN INTEGER " <> token
+        NegativeIndex _ index -> "NEGATIVE INDEX " <> Text.pack (show index)
+        UnterminatedString _ -> "UNTERMINATED TEXT"
+        BadEscape _ char -> "BAD ESCAPE \\" <> Text.singleton char
+        BadUnicodeEscape _ token -> "BAD UNICODE ESCAPE " <> token
+        MalformedLiteral _ token -> "MALFORMED LITERAL " <> token
+        BadLabel _ token -> "BAD LABEL " <> token
+        DuplicateLabel _ token -> "DUPLICATE LABEL " <> token
+        UndefinedLabel _ token -> "UNDEFINED LABEL " <> token
+        CyclicReference label -> "CYCLIC REFERENCE " <> label

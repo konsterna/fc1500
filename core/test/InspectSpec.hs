@@ -1,0 +1,172 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | The inspector (SPEC 5.7): stepping a program through
+-- 'Fc1500.Inspect' must agree with the conformance runner
+-- (SPEC 6) on the same program - the issue's acceptance
+-- criterion - and its snapshots must carry the registers in
+-- display form.
+module InspectSpec (spec) where
+
+import Data.List (sort)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import qualified Data.Text.IO as TextIO
+import Fc1500.Asm (assemble)
+import Fc1500.Display (displayReadValue)
+import Fc1500.Inspect
+  ( Snapshot (..),
+    SnapshotStatus (..),
+    inspectSource,
+    inspectSteps,
+    snapshotText,
+  )
+import Fc1500.Machine (Config (..), defaultConfig)
+import Fc1500.Vector
+  ( Expectation (..),
+    Vector (..),
+    faultConstructor,
+    parseVector,
+  )
+import System.Directory (listDirectory)
+import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
+
+-- | The factorial program of the conformance vector
+-- 14-factorial, verbatim: it halts with 120 in 77 steps using
+-- 8 cells.
+factorialProgram :: Text
+factorialProgram =
+  Text.unlines
+    [ "DUM",
+      "LDC 5",
+      "LDF fact",
+      "RAP",
+      "STOP",
+      "",
+      "fact:",
+      "  LD 0",
+      "  LDC 0",
+      "  EQ",
+      "  SEL done recurse",
+      "  RTN",
+      "",
+      "done:",
+      "  LDC 1",
+      "  JOIN",
+      "",
+      "recurse:",
+      "  LD 0",
+      "  LD 0",
+      "  LDC 1",
+      "  SUB",
+      "  LD 1",
+      "  AP",
+      "  MUL",
+      "  JOIN"
+    ]
+
+spec :: Spec
+spec = do
+  describe "inspectSteps" $ do
+    it "starts at the initial state" $ do
+      case assemble factorialProgram of
+        Left err -> fail (show err)
+        Right code -> do
+          let snap = inspectSteps defaultConfig code 0
+          snapshotStatus snap `shouldBe` SnapshotRunning
+          snapshotSteps snap `shouldBe` 0
+          snapshotCells snap `shouldBe` 0
+          snapshotStack snap `shouldBe` []
+          snapshotEnv snap `shouldBe` []
+          snapshotControl snap `shouldBe` ["DUM", "LDC 5", "LDF (LD 0 LDC 0 EQ SEL (LDC 1 JOIN) (LD 0 LD 0 LDC 1 SUB LD 1 AP MUL JOIN) RTN)", "RAP", "STOP"]
+          snapshotDump snap `shouldBe` []
+
+    it "halts the factorial with the vector's counts" $ do
+      case assemble factorialProgram of
+        Left err -> fail (show err)
+        Right code -> do
+          let snap = inspectSteps defaultConfig code 77
+          snapshotStatus snap `shouldBe` SnapshotHalted "120"
+          snapshotSteps snap `shouldBe` 77
+          snapshotCells snap `shouldBe` 8
+
+    it "stops at the halt however far it is asked to step" $ do
+      case assemble factorialProgram of
+        Left err -> fail (show err)
+        Right code -> do
+          let snap = inspectSteps defaultConfig code 100000
+          snapshotStatus snap `shouldBe` SnapshotHalted "120"
+          snapshotSteps snap `shouldBe` 77
+
+    it "shows the state before a fault, counting the faulting instruction" $ do
+      case inspectSource "LDC 1\nLDC 0\nDIV\nSTOP\n" 10 of
+        Left err -> fail (Text.unpack err)
+        Right snap -> do
+          case snapshotStatus snap of
+            SnapshotFaulted fault _ ->
+              faultConstructor fault `shouldBe` "DivisionByZero"
+            other -> fail ("expected a fault, got " <> show other)
+          snapshotSteps snap `shouldBe` 3
+          snapshotStack snap `shouldBe` ["0", "1"]
+
+  describe "inspectSource" $ do
+    it "reports an assembly error as a display line" $ do
+      inspectSource "BOGUS\n" 0
+        `shouldBe` Left "ASSEMBLY ERROR LINE 1: UNKNOWN MNEMONIC BOGUS"
+
+  describe "snapshotText" $ do
+    it "carries the halted outcome, one fact per line" $ do
+      case inspectSource factorialProgram 77 of
+        Left err -> fail (Text.unpack err)
+        Right snap -> do
+          let text = snapshotText snap
+          text `shouldSatisfy` Text.isInfixOf "STATUS halted\n"
+          text `shouldSatisfy` Text.isInfixOf "STEPS 77\n"
+          text `shouldSatisfy` Text.isInfixOf "CELLS 8\n"
+          text `shouldSatisfy` Text.isInfixOf "VALUE 120\n"
+          text `shouldSatisfy` Text.isInfixOf "S 120\n"
+
+  describe "agreement with the conformance vectors" $ do
+    it "reaches every vector's expected outcome by stepping" $ do
+      files <- sort <$> listDirectory "conformance"
+      results <- mapM checkFile files
+      concat results `shouldBe` []
+  where
+    checkFile file = do
+      text <- TextIO.readFile ("conformance/" <> file)
+      case parseVector text of
+        Left err -> pure [file <> ": does not parse: " <> show err]
+        Right vector -> pure (checkVectorAgreement file vector)
+
+-- | Step a vector's program to its end through the inspector
+-- and compare with the vector's expectation, in the
+-- configuration checkVector builds (SPEC 6).
+checkVectorAgreement :: FilePath -> Vector -> [String]
+checkVectorAgreement file vector =
+  case assemble (vectorProgram vector) of
+    Left err -> [file <> ": does not assemble: " <> show err]
+    Right code ->
+      let config =
+            defaultConfig
+              { configCellBudget =
+                  fromMaybe (configCellBudget defaultConfig) (vectorCellBudget vector),
+                configStepBudget = vectorStepBudget vector
+              }
+          snap = inspectSteps config code 1000000
+       in case (snapshotStatus snap, vectorExpect vector) of
+            (SnapshotHalted value, ExpectHalt expected)
+              | value /= displayReadValue expected ->
+                  [file <> ": halted with " <> Text.unpack value]
+              | otherwise ->
+                  countError "steps" (vectorSteps vector) (snapshotSteps snap)
+                    <> countError "cells" (vectorCells vector) (snapshotCells snap)
+            (SnapshotFaulted fault _, ExpectFault name)
+              | faultConstructor fault /= name ->
+                  [file <> ": faulted with " <> show fault]
+              | otherwise -> []
+            (status, _) -> [file <> ": unexpected status " <> show status]
+  where
+    countError _ Nothing _ = []
+    countError label (Just expected) actual
+      | expected == actual = []
+      | otherwise = [file <> ": wrong " <> label]

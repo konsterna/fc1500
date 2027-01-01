@@ -14,3 +14,4 @@ Hard-to-reverse or surprising decisions are recorded here, one decision per file
 - [0010](0010-keyboard-layout-reference.md) - The keyboard follows the export SHARP PC-1500, read as a machine of a FUNDAMENTAL-only world
 - [0011](0011-lcd-font.md) - The LCD font is 5 by 7, and the displayable set is the machine's characters
 - [0012](0012-shell-bridge.md) - The shell bridge is a separate Haskell program exposing three synchronous functions
+- [0013](0013-inspector-replay.md) - The inspector replays the program from its initial state
