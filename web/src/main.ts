@@ -735,6 +735,11 @@ if (root !== null) {
   canvas.setAttribute('id', 'lcd');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', '');
+  // The display's line, announced as it changes (SPEC 5.11):
+  // the canvas's label is the text alternative to the dots,
+  // and the live region makes a screen reader speak it.
+  canvas.setAttribute('aria-live', 'polite');
+  canvas.setAttribute('aria-atomic', 'true');
   canvas.setAttribute('width', String(LCD_WINDOW.width));
   canvas.setAttribute('height', String(LCD_WINDOW.height));
   canvas.style.setProperty('left', `${String((LCD_WINDOW.x / VIEW_BOX.width) * 100)}%`);
