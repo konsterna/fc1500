@@ -28,7 +28,8 @@ import Fc1500.Vector
     faultConstructor,
     parseVector,
   )
-import System.Directory (listDirectory)
+import System.Directory (doesDirectoryExist, listDirectory)
+import System.FilePath (takeExtension)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 -- | The factorial program of the conformance vector
@@ -128,12 +129,23 @@ spec = do
 
   describe "agreement with the conformance vectors" $ do
     it "reaches every vector's expected outcome by stepping" $ do
-      files <- sort <$> listDirectory "conformance"
-      results <- mapM checkFile files
+      root <- vectorRoot
+      entries <- sort <$> listDirectory root
+      let files = filter (\entry -> takeExtension entry == ".vector") entries
+      results <- mapM (checkFile root) files
       concat results `shouldBe` []
   where
-    checkFile file = do
-      text <- TextIO.readFile ("conformance/" <> file)
+    -- The set lives at the repository root (SPEC 6), as in
+    -- VectorsSpec; the package-local path is the fallback.
+    vectorRoot = do
+      published <- doesDirectoryExist "../conformance"
+      pure
+        ( if published
+            then "../conformance"
+            else "conformance"
+        )
+    checkFile root file = do
+      text <- TextIO.readFile (root <> "/" <> file)
       case parseVector text of
         Left err -> pure [file <> ": does not parse: " <> show err]
         Right vector -> pure (checkVectorAgreement file vector)

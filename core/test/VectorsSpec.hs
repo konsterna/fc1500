@@ -1,14 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The bundled conformance vector set (SPEC section 6),
+-- | The published conformance vector set (SPEC section 6),
 -- checked as part of the test suite: every @.vector@ file in
--- the package's @conformance/@ directory must pass. The
--- command-line runner of SPEC 6.3 runs the same set.
+-- the repository's top-level @conformance/@ directory must
+-- pass. The command-line runner of SPEC 6.3 runs the same
+-- set.
 module VectorsSpec (spec) where
 
 import qualified Data.Text.IO as TextIO
 import Fc1500.Vector (checkVector, parseVector)
-import System.Directory (listDirectory)
+import System.Directory (doesDirectoryExist, listDirectory)
 import System.FilePath (takeExtension, (</>))
 import Test.Hspec
   ( Spec,
@@ -25,12 +26,24 @@ spec = do
     mapM_ checkFile files
   where
     vectorFiles = do
-      entries <- listDirectory "conformance"
+      root <- vectorRoot
+      entries <- listDirectory root
       pure
-        [ "conformance" </> entry
+        [ root </> entry
           | entry <- entries,
             takeExtension entry == ".vector"
         ]
+    -- The set lives at the repository root (SPEC 6); the
+    -- suite runs from the package directory below it. The
+    -- package-local path is the fallback for a package tree
+    -- used on its own.
+    vectorRoot = do
+      published <- doesDirectoryExist "../conformance"
+      pure
+        ( if published
+            then "../conformance"
+            else "conformance"
+        )
     checkFile path =
       it path $ do
         text <- TextIO.readFile path

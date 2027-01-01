@@ -1,6 +1,6 @@
 ## 6. Conformance vectors
 
-Sections 1 and 2 fix the machine and its text form in prose. The conformance vectors pin them down in executable form: a set of small programs, each with the outcome the specification requires of it. An implementation conforms where it agrees with the vectors; where a vector and the prose disagree, one of them is wrong and the disagreement is a defect to be resolved, never silently tolerated. The vectors live in `core/conformance/` and are run by the `fc1500-vectors` runner; this section fixes their format.
+Sections 1 and 2 fix the machine and its text form in prose. The conformance vectors pin them down in executable form: a set of small programs, each with the outcome the specification requires of it. An implementation conforms where it agrees with the vectors; where a vector and the prose disagree, one of them is wrong and the disagreement is a defect to be resolved, never silently tolerated. The vectors live in `conformance/`, at the repository root, published as a set in their own right with a guide for other implementations (the README in that directory); they are run by the `fc1500-vectors` runner. This section fixes their format.
 
 ### 6.1 The vector file
 
