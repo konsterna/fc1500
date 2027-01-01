@@ -1,19 +1,33 @@
 name: Deploy demo
 
-# The public demo is a fully static site (web/dist), but it
-# cannot be built by Cloudflare Pages' own build image: the
-# Haskell bridge (web/public/core/all.js) needs GHC's
-# JavaScript cross compiler, which that image does not have.
-# So GitHub Actions builds the site - the same steps a local
-# build runs - and wrangler deploys the finished directory to
-# the Pages project.
+# The demo site is built here, in GitHub Actions, and uploaded
+# to Cloudflare Pages as finished static files (direct upload;
+# the Pages project's Git integration is deliberately unused).
+# Pages' own build image cannot build this site: the Haskell
+# bridge (web/public/core/all.js) needs GHC's JavaScript cross
+# compiler, which that image does not carry.
+#
+# The toolchain sequence below mirrors the Stroke repository's
+# deploy workflow, which deploys the same way and works: the
+# cross compiler lives in GHCup's cross release channel, its
+# bindist expects Emscripten 3.1.74, and the install runs under
+# emconfigure. This workflow's first version instead called
+# the runner image's preinstalled GHCup with no cross channel
+# added, and failed at that step (GHCup-00010: no download for
+# the cross version on the detected platform) - the channel is
+# the difference. The Emscripten SDK and the whole GHCup tree
+# are cached under keys that name every version they are a
+# function of, with no restore-keys: a version bump in this
+# file is a cold rebuild, never a stale restore, and each cache
+# is saved immediately after the install that produces it, so
+# a later step's failure cannot orphan the save.
+#
+# Actions are pinned to full commit SHAs, never tags. The SHA
+# comments name the release each pin corresponds to.
 #
 # The job is gated on the DEMO_DEPLOY repository variable:
 # until the owner's one-time account setup exists, the
 # workflow stays off and no run fails for a missing secret.
-#
-# Actions are pinned to full commit SHAs, never tags, as in
-# ci.yml.
 
 on:
   push:
@@ -23,6 +37,12 @@ on:
 permissions:
   contents: read
 
+# One deployment at a time. A second push queues behind the
+# running one instead of racing it to Pages.
+concurrency:
+  group: cloudflare-pages-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Build and deploy the demo to Cloudflare Pages
@@ -30,47 +50,164 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The hosted runners carry ghcup; haskell-actions/setup
-      # installs native compilers only, so the cross compiler
-      # is installed with ghcup directly, at the same versions
-      # the local build uses.
-      - name: Set up the JavaScript GHC and cabal
-        run: |
-          export PATH="$HOME/.ghcup/bin:$PATH"
-          ghcup install ghc javascript-unknown-ghcjs-9.12.2
-          ghcup install cabal 3.16.1.0
+      # Emscripten is installed the way the development machine
+      # records it: a clone of the emsdk repository at the
+      # release tag. No third-party action is used. The
+      # installed tree is cached under the version alone: the
+      # SDK payload is a pure function of it.
+      - name: Restore the Emscripten SDK cache
+        id: cache-emsdk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.emsdk
+          key: ${{ runner.os }}-emsdk-3.1.74
 
-      - name: Build the Haskell bridge
-        working-directory: shell
+      - name: Install Emscripten 3.1.74
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
         run: |
+          git clone --depth 1 --branch 3.1.74 https://github.com/emscripten-core/emsdk.git "$HOME/.emsdk"
+          "$HOME/.emsdk/emsdk" install 3.1.74
+
+      - name: Save the Emscripten SDK cache
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.emsdk
+          key: ${{ steps.cache-emsdk.outputs.cache-primary-key }}
+
+      # Activation writes ~/.emscripten, which a cache restore
+      # does not bring back; it is cheap and idempotent, so it
+      # runs on both paths.
+      - name: Activate Emscripten 3.1.74
+        run: '"$HOME/.emsdk/emsdk" activate 3.1.74'
+
+      # The whole GHCup installation is one cache: the native
+      # GHC and cabal trees, the cross compiler tree, and the
+      # bin directory, restored together to the same $HOME they
+      # were saved from. Every entry in ~/.ghcup/bin is a
+      # relative symlink into those trees, so no path baked into
+      # the saved content points anywhere else. The key names
+      # every version the cached content is a function of,
+      # literally.
+      - name: Restore the GHCup toolchain cache
+        id: cache-ghcup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.ghcup/bin
+            ~/.ghcup/ghc
+            ~/.ghcup/cabal
+          key: ${{ runner.os }}-ghcup-ghc-9.12.2-cabal-3.16.1.0-cross-javascript-unknown-ghcjs-9.12.2-emsdk-3.1.74
+
+      # On a cache miss the setup action does the install: it
+      # places GHCup, GHC 9.12.2 and cabal 3.16.1.0 into exactly
+      # the trees the cache above restores, and puts
+      # ~/.ghcup/bin on PATH. On a hit it is skipped entirely,
+      # and the step after next takes over the PATH duty.
+      - name: Set up GHC and cabal
+        if: steps.cache-ghcup.outputs.cache-hit != 'true'
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
+        with:
+          ghc-version: "9.12.2"
+          cabal-version: "3.16.1.0"
+
+      # The warm path's half of the setup bargain: PATH, plus a
+      # smoke check that the restored trees actually run, so a
+      # corrupt restore fails here, legibly, instead of halfway
+      # through the bridge build.
+      - name: Put the cached toolchain on PATH
+        if: steps.cache-ghcup.outputs.cache-hit == 'true'
+        run: |
+          echo "$HOME/.ghcup/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.ghcup/bin:$PATH"
-          ./build.sh
+          ghc --version
+          cabal --version
+          test -x "$HOME/.ghcup/bin/javascript-unknown-ghcjs-ghc"
+
+      # The install mirrors the development machine exactly:
+      # the cross release channel is added first, and the
+      # install runs under emconfigure. The native compiler is
+      # restored as the default afterwards. This runs only on a
+      # GHCup cache miss: the cross compiler is part of the
+      # cached trees, so a hit already has it.
+      - name: Install the JavaScript cross compiler
+        if: steps.cache-ghcup.outputs.cache-hit != 'true'
+        run: |
+          ghcup config add-release-channel cross
+          source "$HOME/.emsdk/emsdk_env.sh"
+          emconfigure ghcup install ghc --set javascript-unknown-ghcjs-9.12.2
+          ghcup set ghc 9.12.2
+
+      # Saved as soon as both installs have completed, before
+      # anything that can fail for unrelated reasons: a run that
+      # fails later still leaves the toolchain cache warm.
+      - name: Save the GHCup toolchain cache
+        if: steps.cache-ghcup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.ghcup/bin
+            ~/.ghcup/ghc
+            ~/.ghcup/cabal
+          key: ${{ steps.cache-ghcup.outputs.cache-primary-key }}
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: "12.29.0"
           run_install: false
 
+      # The pnpm store is cached through setup-node, keyed on
+      # the lockfile.
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.1"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install JavaScript dependencies from the lockfile
         working-directory: web
         run: pnpm install --frozen-lockfile
 
+      # shell/build.sh is the local build, unchanged: it builds
+      # the bridge with the cross compiler and copies all.js
+      # into web/public/core/. The Emscripten environment is
+      # sourced because configuring the JavaScript backend
+      # probes the target.
+      - name: Build the Haskell bridge
+        working-directory: shell
+        run: |
+          source "$HOME/.emsdk/emsdk_env.sh"
+          ./build.sh
+
       - name: Build the site
         working-directory: web
         run: pnpm build
 
+      # Wrangler is Cloudflare's own CLI, run from an
+      # exact-pinned npm package via pnpm dlx - deliberately
+      # not a workspace dependency and not the wrangler action,
+      # so the tool that deploys the site is installed under
+      # this repository's own pnpm configuration. 4.177.0 was
+      # published 2026-12-22 and has passed the three-day
+      # quarantine.
+      #
+      # Creating the project is idempotent in effect only: it
+      # fails once the project exists, so the step tolerates
+      # failure and the deploy below is what surfaces real
+      # problems (bad token, wrong account).
+      - name: Create the Pages project if it does not exist
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx wrangler@4.177.0 pages project create fc1500 --production-branch main
+
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.177.0"
-          command: pages deploy web/dist --project-name=fc1500
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx wrangler@4.177.0 pages deploy web/dist --project-name fc1500 --branch main
