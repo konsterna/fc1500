@@ -1,8 +1,10 @@
 // Device spike verification: serve the built site (web/dist) and
-// check, in a real Chromium, that the SVG device mock renders
-// with its keys, and that the Canvas LCD shows the all-on test
-// pattern and then visibly fades (persistence). Run
-// `pnpm build` in web/ first, then, from the repository root:
+// check, in a real Chromium, that the SVG device renders with
+// its keys, and that the Canvas LCD runs its demonstration
+// cycle - the power-on self test at full brightness, a line of
+// text and a plotted curve at mid brightness, then the
+// persistence fade. Run `pnpm build` in web/ first, then, from
+// the repository root:
 //
 //   web/node_modules/.bin/tsc -p spike/tsconfig.json
 //   node spike/verify-device.mts
@@ -100,10 +102,12 @@ try {
 
   // Sample the LCD darkness over time: the fraction of canvas
   // pixels that are clearly darker than the LCD background. The
-  // cycle is ~1.25 s fully on, then a fade of ~1.1 s; five
-  // seconds of samples must contain both a high plateau and a
-  // deep dip. Fractions, not absolute counts, so the check does
-  // not depend on the LCD window's size.
+  // demonstration cycle is ~0.7 s of self test, ~2.5 s of text,
+  // ~2.5 s of graphics and a ~1.2 s fade; nine seconds of
+  // samples must contain the high plateau, a mid-brightness
+  // text or graphics frame and the deep dip. Fractions, not
+  // absolute counts, so the check does not depend on the LCD
+  // window's size.
   const darkFraction = async (): Promise<number> =>
     page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('#lcd');
@@ -123,12 +127,12 @@ try {
     });
 
   const samples: Array<number> = [];
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 9000;
   let screenshotTaken = false;
   while (Date.now() < deadline) {
     const value = await darkFraction();
     samples.push(value);
-    if (!screenshotTaken && value > 0.45) {
+    if (!screenshotTaken && value > 0.03 && value < 0.35) {
       await page.screenshot({ path: '/tmp/fc1500-device.png' });
       screenshotTaken = true;
     }
@@ -138,7 +142,10 @@ try {
   const trough = Math.min(...samples);
   console.log(`lcd dark fraction: peak ${peak.toFixed(3)}, trough ${trough.toFixed(3)}, samples ${String(samples.length)}`);
   if (peak < 0.45) {
-    throw new Error('test pattern never reached full brightness');
+    throw new Error('self test never reached full brightness');
+  }
+  if (!samples.some((value) => value > 0.03 && value < 0.35)) {
+    throw new Error('no text or graphics frame observed');
   }
   if (trough > peak * 0.35) {
     throw new Error('persistence fade not observed');

@@ -1,6 +1,18 @@
 import { currentPhase, headline, statusLine } from './status';
 import { deviceSvg, keyForPhysicalKey, LCD_WINDOW, VIEW_BOX } from './device';
-import { allDark, allLit, LCD_DOTS, LCD_HEIGHT, LCD_WIDTH, peakIntensity, stepIntensities, type Intensities } from './lcd';
+import {
+  allDark,
+  blankPattern,
+  LCD_DOTS,
+  LCD_HEIGHT,
+  LCD_WIDTH,
+  patternWithDot,
+  peakIntensity,
+  stepIntensities,
+  textPattern,
+  type Intensities,
+  type LitPattern,
+} from './lcd';
 import './style.css';
 
 /**
@@ -8,10 +20,14 @@ import './style.css';
  * device, overlays the LCD canvas on the SVG's LCD window,
  * wires the keys' press states (pointer, physical keyboard and
  * focus activation; what a key does arrives with the modes in
- * #22), and runs the spike's persistence cycle - all dots on,
- * then fading - on requestAnimationFrame. All behavior that
+ * #22), and renders the LCD: the canvas backing store tracks
+ * the device pixel ratio, intensities are drawn through the
+ * contrast setting, and a demonstration cycle (the power-on
+ * self test, a line of text, a plotted curve, then the
+ * persistence fade) runs on requestAnimationFrame until the
+ * modes of #22 drive the display for real. All behavior that
  * means something lives in the pure modules (status, device,
- * lcd).
+ * lcd, font).
  * The canvas 2D context is stateful by specification (fillStyle,
  * globalAlpha are properties, not methods), which is why the
  * lint config relaxes functional/immutable-data for this file
@@ -21,59 +37,119 @@ import './style.css';
 const DOT_ON = '#232a1e';
 const DOT_OFF = '#9aa578';
 
-const drawLcd = (context: CanvasRenderingContext2D, intensities: Intensities): void => {
-  const pitchX = LCD_WINDOW.width / LCD_WIDTH;
-  const pitchY = LCD_WINDOW.height / LCD_HEIGHT;
+/** The renderer's contrast: 1 is the identity mapping. */
+const CONTRAST = 1;
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+/**
+ * Draws one frame: every dot at its intensity, remapped by
+ * the contrast around the midpoint, over the unlit matrix
+ * color. The geometry comes from the canvas backing store,
+ * so the dots stay crisp at any device pixel ratio.
+ */
+const drawLcd = (
+  canvas: HTMLCanvasElement,
+  context: CanvasRenderingContext2D,
+  intensities: Intensities,
+  contrast: number,
+): void => {
+  const pitchX = canvas.width / LCD_WIDTH;
+  const pitchY = canvas.height / LCD_HEIGHT;
   const dotWidth = pitchX * 0.76;
   const dotHeight = pitchY * 0.76;
   context.fillStyle = DOT_OFF;
-  context.fillRect(0, 0, LCD_WINDOW.width, LCD_WINDOW.height);
+  context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = DOT_ON;
   intensities.forEach((intensity, index) => {
-    if (intensity > 0.01) {
+    const alpha = clamp01(0.5 + (intensity - 0.5) * contrast);
+    if (alpha > 0.01) {
       const x = index % LCD_WIDTH;
       const y = Math.floor(index / LCD_WIDTH);
-      context.globalAlpha = intensity;
+      context.globalAlpha = alpha;
       context.fillRect(x * pitchX + (pitchX - dotWidth) / 2, y * pitchY + (pitchY - dotHeight) / 2, dotWidth, dotHeight);
     }
   });
   context.globalAlpha = 1;
 };
 
-const ON_FRAMES = 75;
+/** Sizes the canvas backing store to its CSS box at the device pixel ratio, when that has changed. */
+const fitCanvas = (canvas: HTMLCanvasElement): void => {
+  const scale = Math.max(1, window.devicePixelRatio);
+  const width = Math.max(1, Math.round(canvas.clientWidth * scale));
+  const height = Math.max(1, Math.round(canvas.clientHeight * scale));
+  if (canvas.width !== width) {
+    canvas.width = width;
+  }
+  if (canvas.height !== height) {
+    canvas.height = height;
+  }
+};
+
 const RETENTION = 0.94;
 
+const FULL_PATTERN: LitPattern = Array.from({ length: LCD_DOTS }, () => true);
+
+const TEXT_PATTERN: LitPattern = textPattern('FLAT FC-1500');
+
+/** A plotted sine curve, one dot per column: the graphics half of the demonstration. */
+const GRAPHICS_PATTERN: LitPattern = Array.from({ length: LCD_WIDTH }, (_, x) =>
+  Math.round(3 + 3 * Math.sin((x / LCD_WIDTH) * Math.PI * 2)),
+).reduce<LitPattern>((pattern, y, x) => patternWithDot(pattern, x, y), blankPattern());
+
+type Phase = {
+  readonly target: LitPattern;
+  readonly frames: number;
+};
+
+/**
+ * The demonstration cycle: the power-on self test lights every
+ * dot, then a line of text, then the plotted curve, then the
+ * display fades to dark and the cycle begins again. Each phase
+ * steps the intensities toward its target, so the changes
+ * cross-fade with the persistence ghosting of a real matrix.
+ */
+const PHASES: readonly Phase[] = [
+  { target: FULL_PATTERN, frames: 40 },
+  { target: TEXT_PATTERN, frames: 150 },
+  { target: GRAPHICS_PATTERN, frames: 150 },
+  { target: blankPattern(), frames: Number.POSITIVE_INFINITY },
+];
+
 type Cycle = {
+  readonly phase: number;
   readonly frame: number;
   readonly intensities: Intensities;
 };
 
-const DARK_PATTERN: readonly boolean[] = Array.from({ length: LCD_DOTS }, () => false);
-
 const nextCycle = (cycle: Cycle): Cycle => {
-  if (cycle.frame < ON_FRAMES) {
-    return { frame: cycle.frame + 1, intensities: allLit() };
+  const current = PHASES[cycle.phase];
+  if (current === undefined) {
+    return { phase: 0, frame: 0, intensities: cycle.intensities };
   }
-  const faded = stepIntensities(cycle.intensities, DARK_PATTERN, RETENTION);
-  return peakIntensity(faded) < 0.02
-    ? { frame: 0, intensities: allDark() }
-    : { frame: cycle.frame + 1, intensities: faded };
+  const stepped = stepIntensities(cycle.intensities, current.target, RETENTION);
+  const isLast = cycle.phase === PHASES.length - 1;
+  const done = isLast ? peakIntensity(stepped) < 0.02 : cycle.frame + 1 >= current.frames;
+  return done
+    ? { phase: (cycle.phase + 1) % PHASES.length, frame: 0, intensities: stepped }
+    : { phase: cycle.phase, frame: cycle.frame + 1, intensities: stepped };
 };
 
-const startSpike = (canvas: HTMLCanvasElement): void => {
+const startDisplay = (canvas: HTMLCanvasElement): void => {
   const context = canvas.getContext('2d');
   if (context === null) {
     return;
   }
   const tick = (cycle: Cycle): void => {
+    fitCanvas(canvas);
     const next = nextCycle(cycle);
-    drawLcd(context, next.intensities);
+    drawLcd(canvas, context, next.intensities, CONTRAST);
     requestAnimationFrame(() => {
       tick(next);
     });
   };
   requestAnimationFrame(() => {
-    tick({ frame: 0, intensities: allDark() });
+    tick({ phase: 0, frame: 0, intensities: allDark() });
   });
 };
 
@@ -149,5 +225,5 @@ if (root !== null) {
   device.append(canvas);
   root.append(heading, status, device);
   wireKeys(device);
-  startSpike(canvas);
+  startDisplay(canvas);
 }
