@@ -320,6 +320,36 @@ try {
   await waitForLabel('12');
   console.log('program library scenario: preset load and evaluation OK');
 
+  // The heap expansion module (#26, SPEC 5.8): a list of 800
+  // pairs overflows the built-in heap; with the module fitted
+  // the same run completes, and removing it restores the
+  // fault.
+  await clickKey('cl');
+  await clickKey('cl');
+  await waitForLabel('RUN READY');
+  await clickKey('def');
+  await waitForLabel('DEF READY');
+  await page.keyboard.type('DEF BUILD(N) = IF N = 0 THEN NIL ELSE CONS(N, BUILD(N - 1))');
+  await page.keyboard.press('Enter');
+  await waitForLabel('BUILD DEFINED');
+  await clickKey('mode');
+  await clickKey('mode');
+  await waitForLabel('RUN READY');
+  await page.keyboard.type('LENGTH(BUILD(800))');
+  await page.keyboard.press('Enter');
+  await waitForLabel('ERROR: HEAP FULL');
+  await page.locator('#expansion-toggle').click();
+  await waitForLabel('MODULE FITTED: 5200 CELLS');
+  await page.keyboard.type('LENGTH(BUILD(800))');
+  await page.keyboard.press('Enter');
+  await waitForLabel('800');
+  await page.locator('#expansion-toggle').click();
+  await waitForLabel('MODULE REMOVED: 1300 CELLS');
+  await page.keyboard.type('LENGTH(BUILD(800))');
+  await page.keyboard.press('Enter');
+  await waitForLabel('ERROR: HEAP FULL');
+  console.log('expansion scenario: heap fault, fitted success, removed fault OK');
+
   // Press states (#20): a pointer press marks the key until
   // the pointer goes up, and a physical key press marks its
   // on-screen counterpart for exactly the press's duration.

@@ -24,7 +24,7 @@ export type CoreResult =
 
 /** The device operations of SPEC 5.4 to 5.6, as the core offers them. */
 export type Core = {
-  readonly evaluate: (definitions: string, expression: string) => CoreResult;
+  readonly evaluate: (definitions: string, expression: string, budget: string) => CoreResult;
   readonly checkDefinition: (definition: string) => CoreResult;
   readonly checkName: (definitions: string, name: string) => CoreResult;
 };
@@ -40,6 +40,7 @@ export type Session = {
   readonly definitions: string;
   readonly reserve: readonly (string | null)[];
   readonly reserveTarget: number | null;
+  readonly expansion: boolean;
 };
 
 /** The device as it starts: off, in RUN, with the prelude only. */
@@ -53,6 +54,7 @@ export const initialSession: Session = {
   definitions: '',
   reserve: [null, null, null, null, null, null],
   reserveTarget: null,
+  expansion: false,
 };
 
 const FUNCTION_KEYS: readonly KeyId[] = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'];
@@ -162,12 +164,38 @@ export const deleteForward = (session: Session): Session => {
   };
 };
 
+/** The cell budgets of SPEC 1.2 and 5.8, as the bridge carries them: text, like every bridge value. */
+export const BASE_BUDGET = '1300';
+export const EXPANDED_BUDGET = '5200';
+
+/** The cell budget the session's configuration runs under: the expansion module's when fitted (SPEC 5.8). */
+export const budgetOf = (session: Session): string =>
+  session.expansion ? EXPANDED_BUDGET : BASE_BUDGET;
+
+/**
+ * Fits or removes the heap expansion module (SPEC 5.8): a
+ * shell operation, not a key. The session is otherwise
+ * untouched - definitions, assignments and the input line
+ * survive - and the display reports the change. Setting the
+ * state the module already has changes nothing.
+ */
+export const setExpansion = (session: Session, fitted: boolean): Session => {
+  if (session.expansion === fitted) {
+    return session;
+  }
+  return {
+    ...session,
+    expansion: fitted,
+    message: fitted ? 'MODULE FITTED: 5200 CELLS' : 'MODULE REMOVED: 1300 CELLS',
+  };
+};
+
 /** ENTER in RUN mode (SPEC 5.4): evaluate and show the outcome. */
 const enterInRun = (session: Session, core: Core): Session => {
   if (session.input.trim() === '') {
     return session;
   }
-  const result = core.evaluate(session.definitions, session.input);
+  const result = core.evaluate(session.definitions, session.input, budgetOf(session));
   return { ...session, message: result.text };
 };
 

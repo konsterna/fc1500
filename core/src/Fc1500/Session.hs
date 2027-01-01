@@ -32,7 +32,7 @@ import Fc1500.Display
     displayValue,
   )
 import Fc1500.Lang (Definition (..))
-import Fc1500.Machine (Outcome (..), defaultConfig, runMachine)
+import Fc1500.Machine (Config, Outcome (..), runMachine)
 import Fc1500.Parse (parseExpression, parseProgram)
 import Fc1500.Prelude (preludeDictionary)
 
@@ -82,15 +82,16 @@ checkProgram source = do
   pure (length definitions)
 
 -- | Evaluate one expression for RUN mode (5.4) against the
--- entered definitions: the value in display form, or the
--- error line - a text error, a dictionary error (3.7), or a
--- machine fault (1.4).
-evaluateExpression :: Text -> Text -> Either Text Text
-evaluateExpression definitionsSource expressionSource = do
+-- entered definitions, under the given configuration - the
+-- default, or the heap expansion module's (5.8): the value
+-- in display form, or the error line - a text error, a
+-- dictionary error (3.7), or a machine fault (1.4).
+evaluateExpression :: Config -> Text -> Text -> Either Text Text
+evaluateExpression config definitionsSource expressionSource = do
   dictionary <- buildDictionary definitionsSource
   expression <- first displayParseError (parseExpression expressionSource)
   code <- first displayCompileError (compileExpression dictionary expression)
-  case runMachine defaultConfig code of
+  case runMachine config code of
     Halted value _ _ heap -> pure (displayValue heap value)
     Faulted fault -> Left (displayFault fault)
 

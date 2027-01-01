@@ -7,6 +7,7 @@ module SessionSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Fc1500.Machine (defaultConfig, expandedConfig)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
@@ -45,42 +46,52 @@ spec = do
 
   describe "evaluateExpression" $ do
     it "evaluates against the prelude alone" $ do
-      evaluateExpression "" "1 + 2" `shouldBe` Right "3"
-      evaluateExpression "" "LENGTH(CONS(1, CONS(2, NIL)))" `shouldBe` Right "2"
+      evaluateExpression defaultConfig "" "1 + 2" `shouldBe` Right "3"
+      evaluateExpression defaultConfig "" "LENGTH(CONS(1, CONS(2, NIL)))" `shouldBe` Right "2"
 
     it "evaluates against definitions entered in DEF" $ do
       evaluateExpression
+        defaultConfig
         "DEF FACT(N) = IF N = 0 THEN 1 ELSE N * FACT(N - 1)"
         "FACT(5)"
         `shouldBe` Right "120"
 
     it "displays list and pair results in the display notation" $ do
-      evaluateExpression "" "CONS(1, CONS(2, NIL))" `shouldBe` Right "(1 2)"
-      evaluateExpression "" "CONS(1, 2)" `shouldBe` Right "(1 . 2)"
+      evaluateExpression defaultConfig "" "CONS(1, CONS(2, NIL))" `shouldBe` Right "(1 2)"
+      evaluateExpression defaultConfig "" "CONS(1, 2)" `shouldBe` Right "(1 . 2)"
 
     it "displays a boolean result in the canonical form" $ do
-      evaluateExpression "" "1 < 2" `shouldBe` Right "TRUE"
+      evaluateExpression defaultConfig "" "1 < 2" `shouldBe` Right "TRUE"
       -- A closure can never be a FUNDAMENTAL result: a DEF
       -- name used as a value is a dictionary error (3.7), so
       -- no expression denotes one. The display of a closure
       -- is exercised at the readback level (DisplaySpec).
 
     it "reports dictionary errors in display words" $ do
-      evaluateExpression "" "FACT(5)"
+      evaluateExpression defaultConfig "" "FACT(5)"
         `shouldBe` Left "ERROR: UNDEFINED NAME FACT"
-      evaluateExpression "" "LENGTH"
+      evaluateExpression defaultConfig "" "LENGTH"
         `shouldBe` Left "ERROR: LENGTH IS A FUNCTION"
 
     it "reports machine faults in display words" $ do
-      evaluateExpression "" "1 / 0" `shouldBe` Left "ERROR: DIVISION BY ZERO"
-      evaluateExpression "" "TRUE + 1" `shouldBe` Left "ERROR: NOT AN INTEGER"
-      evaluateExpression "" "IF 1 THEN 2 ELSE 3"
+      evaluateExpression defaultConfig "" "1 / 0" `shouldBe` Left "ERROR: DIVISION BY ZERO"
+      evaluateExpression defaultConfig "" "TRUE + 1" `shouldBe` Left "ERROR: NOT AN INTEGER"
+      evaluateExpression defaultConfig "" "IF 1 THEN 2 ELSE 3"
         `shouldBe` Left "ERROR: NOT A BOOLEAN"
-      evaluateExpression "" "HEAD(5)"
+      evaluateExpression defaultConfig "" "HEAD(5)"
         `shouldBe` Left "ERROR: HEAD OF A NON-PAIR"
 
     it "reports a malformed expression with the text error" $ do
-      evaluateExpression "" "1 +" `shouldSatisfy` isTextError
+      evaluateExpression defaultConfig "" "1 +" `shouldSatisfy` isTextError
+
+    it "runs out of heap under the default budget and succeeds under the expansion module (5.8)" $ do
+      let build = "DEF BUILD(N) = IF N = 0 THEN NIL ELSE CONS(N, BUILD(N - 1))"
+      evaluateExpression defaultConfig build "LENGTH(BUILD(800))"
+        `shouldBe` Left "ERROR: HEAP FULL"
+      evaluateExpression expandedConfig build "LENGTH(BUILD(800))"
+        `shouldBe` Right "800"
+      evaluateExpression defaultConfig build "LENGTH(BUILD(10))" `shouldBe` Right "10"
+      evaluateExpression expandedConfig build "LENGTH(BUILD(10))" `shouldBe` Right "10"
 
   describe "checkProgram" $ do
     it "counts the definitions of a program file (4.3)" $ do
@@ -113,7 +124,7 @@ spec = do
     it "round trip: definitions from a file evaluate as entered (4.4)" $ do
       let program = "REM SAVED PROGRAM\nDEF DOUBLE(N) = N * 2\nLET BASE = 21"
       checkProgram program `shouldBe` Right 2
-      evaluateExpression program "DOUBLE(BASE)" `shouldBe` Right "42"
+      evaluateExpression defaultConfig program "DOUBLE(BASE)" `shouldBe` Right "42"
 
   describe "checkName" $ do
     it "accepts prelude and entered names, functions included" $ do

@@ -26,6 +26,16 @@ body {
   align-items: center;
 }
 
+.expansion-module {
+  max-width: 1170px;
+  margin-top: 2rem;
+}
+
+.expansion-module h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
 .program-library {
   max-width: 1170px;
   margin-top: 2rem;

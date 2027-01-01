@@ -9,7 +9,7 @@ afterEach(() => {
 describe('loadCore', () => {
   it('reports the core as not loaded when the bridge is absent', () => {
     const core = loadCore();
-    expect(core.evaluate('', '1+2')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
+    expect(core.evaluate('', '1+2', '1300')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
     expect(core.checkDefinition('DEF F(X) = X')).toEqual({
       ok: false,
       text: 'ERROR: CORE NOT LOADED',
@@ -20,21 +20,21 @@ describe('loadCore', () => {
   it('reports a single missing bridge function as not loaded', () => {
     globalThis.fc1500 = { evaluate: () => ({ ok: true, text: '3' }) };
     const core = loadCore();
-    expect(core.evaluate('', '1+2')).toEqual({ ok: true, text: '3' });
+    expect(core.evaluate('', '1+2', '1300')).toEqual({ ok: true, text: '3' });
     expect(core.checkName('', 'F')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
   });
 
   it('passes well-formed results through, with their arguments', () => {
     globalThis.fc1500 = {
-      evaluate: (definitions, expression) => ({
+      evaluate: (definitions, expression, budget) => ({
         ok: true,
-        text: `${definitions}|${expression}`,
+        text: `${definitions}|${expression}|${budget}`,
       }),
       checkDefinition: (definition) => ({ ok: true, text: definition }),
       checkName: () => ({ ok: false, text: 'ERROR: UNDEFINED NAME X' }),
     };
     const core = loadCore();
-    expect(core.evaluate('DEFS', 'EXPR')).toEqual({ ok: true, text: 'DEFS|EXPR' });
+    expect(core.evaluate('DEFS', 'EXPR', '1300')).toEqual({ ok: true, text: 'DEFS|EXPR|1300' });
     expect(core.checkDefinition('DEF F(X) = X')).toEqual({ ok: true, text: 'DEF F(X) = X' });
     expect(core.checkName('DEFS', 'X')).toEqual({ ok: false, text: 'ERROR: UNDEFINED NAME X' });
   });
@@ -51,26 +51,26 @@ describe('loadCore', () => {
     ];
     malformed.forEach((result) => {
       globalThis.fc1500 = { evaluate: () => result };
-      expect(loadCore().evaluate('', '1')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
+      expect(loadCore().evaluate('', '1', '1300')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
     });
   });
 });
 
 describe('loadInspect', () => {
   it('reports the core as not loaded when the bridge is absent', () => {
-    expect(loadInspect()('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
+    expect(loadInspect(() => '1300')('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE NOT LOADED' });
   });
 
   it('passes the source and step count through and the result back', () => {
     globalThis.fc1500 = {
-      inspect: (source, steps) => ({ ok: true, text: `${source}@${steps}` }),
+      inspect: (source, steps, budget) => ({ ok: true, text: `${source}@${steps}@${budget}` }),
     };
-    expect(loadInspect()('DUM\n', '7')).toEqual({ ok: true, text: 'DUM\n@7' });
+    expect(loadInspect(() => '5200')('DUM\n', '7')).toEqual({ ok: true, text: 'DUM\n@7@5200' });
   });
 
   it('turns malformed results into a core fault line', () => {
     globalThis.fc1500 = { inspect: () => ({ ok: true, text: 9 }) };
-    expect(loadInspect()('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
+    expect(loadInspect(() => '1300')('DUM\n', '0')).toEqual({ ok: false, text: 'ERROR: CORE FAULT' });
   });
 });
 

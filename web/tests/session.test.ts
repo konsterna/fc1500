@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { KeyId } from '../src/device';
 import {
   applyLoad,
+  budgetOf,
   deleteBackward,
   deleteForward,
   displayWindow,
@@ -11,6 +12,7 @@ import {
   moveCursor,
   pressKey,
   pressNamedKey,
+  setExpansion,
   showMessage,
   type Core,
   type Session,
@@ -18,7 +20,10 @@ import {
 
 /** A core double with the real one's contract: the display texts of SPEC 5 for the cases the suite drives. */
 const fakeCore: Core = {
-  evaluate: (definitions, expression) => {
+  evaluate: (definitions, expression, budget) => {
+    if (expression === 'CELLS') {
+      return { ok: true, text: budget };
+    }
     if (expression === '1+2') {
       return { ok: true, text: '3' };
     }
@@ -361,5 +366,43 @@ describe('program file load (SPEC 4.3)', () => {
     const shown = showMessage(before, 'ERROR: BUILT-IN NAME CONS');
     expect(shown.message).toBe('ERROR: BUILT-IN NAME CONS');
     expect(shown.definitions).toBe(before.definitions);
+  });
+});
+
+describe('the heap expansion module (SPEC 5.8)', () => {
+  it('runs evaluations under the built-in budget by default', () => {
+    expect(budgetOf(initialSession)).toBe('1300');
+    const session = pressKey(insertText(on(), 'CELLS'), 'enter', fakeCore);
+    expect(session.message).toBe('1300');
+  });
+
+  it('fitting the module reports the expanded budget and evaluations use it', () => {
+    const fitted = setExpansion(on(), true);
+    expect(fitted.expansion).toBe(true);
+    expect(fitted.message).toBe('MODULE FITTED: 5200 CELLS');
+    expect(budgetOf(fitted)).toBe('5200');
+    const session = pressKey(insertText(fitted, 'CELLS'), 'enter', fakeCore);
+    expect(session.message).toBe('5200');
+  });
+
+  it('removing the module reports the built-in budget', () => {
+    const removed = setExpansion(setExpansion(on(), true), false);
+    expect(removed.expansion).toBe(false);
+    expect(removed.message).toBe('MODULE REMOVED: 1300 CELLS');
+    expect(budgetOf(removed)).toBe('1300');
+  });
+
+  it('setting the state the module already has changes nothing', () => {
+    const session = on();
+    expect(setExpansion(session, false)).toEqual(session);
+    const fitted = setExpansion(session, true);
+    expect(setExpansion(fitted, true)).toEqual(fitted);
+  });
+
+  it('survives power cycles and keeps the definitions', () => {
+    const fitted = setExpansion(withFact(), true);
+    const cycled = pressKey(pressKey(fitted, 'off', fakeCore), 'on', fakeCore);
+    expect(cycled.expansion).toBe(true);
+    expect(cycled.definitions).toContain('FACT');
   });
 });

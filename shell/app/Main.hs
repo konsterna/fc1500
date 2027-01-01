@@ -5,16 +5,22 @@
 -- compiled with GHC's JavaScript backend, exposed to the web
 -- shell as five synchronous functions on @globalThis.fc1500@:
 --
--- * @evaluate(definitions, expression)@ - RUN mode (SPEC 5.4)
+-- * @evaluate(definitions, expression, budget)@ - RUN mode
+--   (SPEC 5.4)
 -- * @checkDefinition(definition)@ - DEF mode (SPEC 5.5)
 -- * @checkName(definitions, name)@ - RESERVE mode (SPEC 5.6)
--- * @inspect(source, steps)@ - the inspector (SPEC 5.7, ADR
---   0013): assemble the program and replay it from its
---   initial state by at most the given number of steps; the
---   text of a success is the snapshot in its line form.
+-- * @inspect(source, steps, budget)@ - the inspector (SPEC
+--   5.7, ADR 0013): assemble the program and replay it from
+--   its initial state by at most the given number of steps;
+--   the text of a success is the snapshot in its line form.
 -- * @checkProgram(source)@ - a program file load (SPEC 4.3):
 --   the text of a success is the count of definitions the
 --   file holds.
+--
+-- The budget argument of evaluate and inspect is the cell
+-- budget the shell's expansion module state selects (SPEC
+-- 5.8): the expanded budget answers with the expanded
+-- configuration, anything else with the default.
 --
 -- Each returns @{ ok: true, text }@ with the display text of
 -- the result (for checkDefinition, the definition's name; for
@@ -35,8 +41,9 @@ import qualified Data.Text as Text
 import qualified Data.Text.Read as TextRead
 import Fc1500 (machineName)
 import Fc1500.Inspect (inspectSource, snapshotText)
+import Fc1500.Machine (Config, defaultConfig, expandedCellBudget, expandedConfig)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
-import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2')
+import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2', syncCallback3')
 import GHC.JS.Prim (JSVal, fromJSString, toJSString)
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -87,6 +94,17 @@ parseSteps text =
     Right (count, rest) | Text.null rest -> min count 1000000
     _ -> 0
 
+-- | The configuration a budget argument selects (SPEC 5.8):
+-- the expanded cell budget answers with the expansion
+-- module's configuration; anything else is the default
+-- machine.
+budgetConfig :: Text -> Config
+budgetConfig text =
+  case TextRead.decimal text of
+    Right (count, rest)
+      | Text.null rest && count == expandedCellBudget -> expandedConfig
+    _ -> defaultConfig
+
 -- | A value only Haskell computes here: the browser displays it,
 -- so a correct page proves the compiled core actually ran.
 factorial :: Int -> Int
@@ -103,8 +121,13 @@ callbackValue = unsafeCoerce
 main :: IO ()
 main = do
   evaluate <-
-    syncCallback2' $ \definitions expression ->
-      respond (evaluateExpression (fromText definitions) (fromText expression))
+    syncCallback3' $ \definitions expression budget ->
+      respond
+        ( evaluateExpression
+            (budgetConfig (fromText budget))
+            (fromText definitions)
+            (fromText expression)
+        )
   checkDef <-
     syncCallback1' $ \definition ->
       respond (checkDefinition (fromText definition))
@@ -112,8 +135,16 @@ main = do
     syncCallback2' $ \definitions name ->
       respondUnit (checkName (fromText definitions) (fromText name))
   inspect <-
-    syncCallback2' $ \source steps ->
-      respond (fmap snapshotText (inspectSource (fromText source) (parseSteps (fromText steps))))
+    syncCallback3' $ \source steps budget ->
+      respond
+        ( fmap
+            snapshotText
+            ( inspectSource
+                (budgetConfig (fromText budget))
+                (fromText source)
+                (parseSteps (fromText steps))
+            )
+        )
   checkProg <-
     syncCallback1' $ \source ->
       respond (fmap (Text.pack . show) (checkProgram (fromText source)))
