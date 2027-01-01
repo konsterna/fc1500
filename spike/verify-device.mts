@@ -310,6 +310,16 @@ try {
   await waitForLabel('120');
   console.log('program file scenario: save, load, rejection and round trip OK');
 
+  // The program library (#27, SPEC 4.5): a preset loads
+  // through the same load as a file, and its try-expression
+  // evaluates on the device.
+  await page.locator('#library-load-gcd').click();
+  await waitForLabel('LOADED 1 DEFINITION');
+  await page.keyboard.type('GCD(48, 36)');
+  await page.keyboard.press('Enter');
+  await waitForLabel('12');
+  console.log('program library scenario: preset load and evaluation OK');
+
   // Press states (#20): a pointer press marks the key until
   // the pointer goes up, and a physical key press marks its
   // on-screen counterpart for exactly the press's duration.

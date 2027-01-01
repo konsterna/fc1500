@@ -24,6 +24,7 @@ import {
   type Session,
 } from './session';
 import { loadCheckProgram, loadCore, loadInspect } from './core';
+import { LIBRARY } from './library';
 import { attemptLoad, savedText } from './programfile';
 import {
   createInspector,
@@ -324,6 +325,18 @@ const startDisplay = (canvas: HTMLCanvasElement, device: HTMLDivElement, holder:
   });
 };
 
+/**
+ * A clicked panel button lets go of focus: a button that
+ * keeps it would take a following physical Space or Enter as
+ * another click, instead of the key typing into the session -
+ * the same trap the drawn keys avoid by blurring (wireKeys).
+ */
+const blurOnClick = (button: HTMLButtonElement): void => {
+  button.addEventListener('click', () => {
+    button.blur();
+  });
+};
+
 /** The inspector's status line: the counters, then where the run stands. */
 const inspectorStatusText = (snapshot: Snapshot): string => {
   const head = `Steps ${String(snapshot.steps)} · Cells ${String(snapshot.cells)} · `;
@@ -370,6 +383,7 @@ const mountInspector = (root: Element): void => {
     button.setAttribute('id', id);
     button.setAttribute('type', 'button');
     button.append(document.createTextNode(label));
+    blurOnClick(button);
     return button;
   };
   const stepButton = makeButton('inspector-step', 'Step');
@@ -468,6 +482,7 @@ const mountProgramFile = (
   saveButton.setAttribute('id', 'program-save');
   saveButton.setAttribute('type', 'button');
   saveButton.append(document.createTextNode('Save'));
+  blurOnClick(saveButton);
   const loadInput = document.createElement('input');
   loadInput.setAttribute('id', 'program-load');
   loadInput.setAttribute('type', 'file');
@@ -498,8 +513,52 @@ const mountProgramFile = (
     void file.text().then((text) => {
       dispatch(attemptLoad(holder.session, text, checkProgram));
       status.textContent = holder.session.message ?? '';
+      loadInput.blur();
     });
   });
+};
+
+/**
+ * Mounts the program library (SPEC 4.5) under the program
+ * file panel: one listing per preset - title, the line about
+ * it, the listing text, the expression to try - with a Load
+ * button that runs the program file load of SPEC 4.3 through
+ * the session's dispatch, so the LCD reports it.
+ */
+const mountLibrary = (
+  root: Element,
+  holder: Holder,
+  dispatch: (next: Session) => void,
+): void => {
+  const checkProgram = loadCheckProgram();
+  const section = document.createElement('section');
+  section.classList.add('program-library');
+  const heading = document.createElement('h2');
+  heading.append(document.createTextNode('Program library'));
+  section.append(heading);
+  LIBRARY.forEach((entry) => {
+    const article = document.createElement('article');
+    article.classList.add('library-entry');
+    const title = document.createElement('h3');
+    title.append(document.createTextNode(entry.title));
+    const about = document.createElement('p');
+    about.append(document.createTextNode(entry.about));
+    const listing = document.createElement('pre');
+    listing.append(document.createTextNode(entry.source.trim()));
+    const tryLine = document.createElement('p');
+    tryLine.append(document.createTextNode(`Try: ${entry.example} gives ${entry.result}`));
+    const loadButton = document.createElement('button');
+    loadButton.setAttribute('id', `library-load-${entry.id}`);
+    loadButton.setAttribute('type', 'button');
+    loadButton.append(document.createTextNode('Load'));
+    blurOnClick(loadButton);
+    loadButton.addEventListener('click', () => {
+      dispatch(attemptLoad(holder.session, entry.source, checkProgram));
+    });
+    article.append(title, about, listing, tryLine, loadButton);
+    section.append(article);
+  });
+  root.append(section);
 };
 
 const root = document.querySelector('#app');
@@ -543,4 +602,5 @@ if (root !== null) {
   startDisplay(canvas, device, holder);
   mountInspector(root);
   mountProgramFile(root, holder, dispatch);
+  mountLibrary(root, holder, dispatch);
 }

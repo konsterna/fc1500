@@ -31,3 +31,7 @@ Two properties hold for every program, and the test suites check both:
 
 - Save, load, evaluate: a program saved from the device and loaded back - into the same device or a fresh one - evaluates exactly as it did before saving.
 - Save, load, save: the second save is the same text as the first. Definitions are held as source text, so a loaded file's text, comments included, is what a later save writes; definitions entered in DEF after a load are appended in entry order.
+
+### 4.5 The program library
+
+The shell bundles a small library of preset programs, presented as listings in the manner of a magazine's program pages: each entry shows its title, a line about what it computes, the listing itself, and an expression to try after loading. A preset is a program file in the sense of 4.1 - the library's texts are the sample programs of the core's own suite, held once, in the core's samples directory - and loading one is the load of 4.3, through the same core check, with the same display report. The library is read-only: loading copies a preset into the device, where it can be added to and redefined like anything entered in DEF, but the library itself is not edited from the shell.
