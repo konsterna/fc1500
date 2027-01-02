@@ -10,7 +10,7 @@ A program file is a text file whose whole content is a program in the sense of 3
 
 Saving writes the definitions currently entered on the device:
 
-- the definitions in entry order, one per line, each in the form in which it is held - the canonical uppercase form of 3.2, as entered in DEF (5.5) or as loaded (4.3) - with a newline after the last line as after every other;
+- the definitions in entry order, one per line, each in the form in which it is held - the source text as entered in DEF (5.5) or as loaded (4.3), letter case and comments as they stand, never rewritten to the canonical uppercase form of 3.2 (that form is how the language reads a definition, not how the device holds it; 4.4) - with a newline after the last line as after every other;
 - nothing else: no heading, no count, no ending mark.
 
 The standard prelude (3.8) is never written. It is part of the machine, not of the program, and every load finds it already in place. A device holding no entered definitions saves an empty file, which is a valid program file (4.3).
