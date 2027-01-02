@@ -321,7 +321,11 @@ body {
 
 .inspector-registers {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* minmax(0, ...): a register's contents - a code view's
+     longest line above all - must never widen its column;
+     the four registers stand equal and each scrolls
+     inside its own box. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   height: 12.5rem;
 }
@@ -336,11 +340,13 @@ body {
   display: flex;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .inspector-code-host .cm-editor {
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .inspector-registers .inspector-values {
@@ -393,7 +399,12 @@ body {
   overflow-wrap: anywhere;
 }
 
-.inspector-toggle {
+/* The selector carries the panel's button rule in it on
+   purpose: that rule (a class and an element) outweighs a
+   lone class, and the toggle must stay a bare marker, not
+   a small button - a button-sized toggle starves the
+   value beside it of width. */
+.workbench-panel button.inspector-toggle {
   flex: none;
   background: none;
   border: none;
