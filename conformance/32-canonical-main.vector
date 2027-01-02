@@ -1,0 +1,10 @@
+; The canonical form of a block-free program (SPEC 6.1,
+; 2.5): the runner checks that the program text below is
+; exactly the disassembly of the program it assembles to.
+name: canonical-main
+expect: halt 7
+steps: 2
+canonical: true
+
+LDC 7
+STOP

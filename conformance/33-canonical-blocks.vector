@@ -1,0 +1,29 @@
+; The canonical form with blocks (SPEC 6.1, 2.5): blocks
+; named b1, b2, ... in first-needed order, each preceded by
+; a blank line and indented by two spaces. The program
+; applies a closure whose body branches on its argument.
+name: canonical-blocks
+expect: halt 1
+steps: 11
+cells: 2
+canonical: true
+
+LDC 0
+LDF b1
+AP
+STOP
+
+b1:
+  LD 0
+  LDC 0
+  EQ
+  SEL b2 b3
+  RTN
+
+b2:
+  LDC 1
+  JOIN
+
+b3:
+  LDC 2
+  JOIN

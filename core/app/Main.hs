@@ -173,3 +173,5 @@ describeFailure failure =
         <> Text.pack (show expected)
         <> ", got "
         <> Text.pack (show actual)
+    NotCanonical ->
+      "the program text is not its canonical disassembly"
