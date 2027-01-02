@@ -20,7 +20,7 @@ import Data.Char (chr, digitToInt, isDigit, isHexDigit)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Fc1500.Asm (AsmError, assemble)
+import Fc1500.Asm (AsmError, assemble, disassemble)
 import Fc1500.Heap (ReadValue (..), readBack)
 import Fc1500.Machine
   ( Config (..),
@@ -30,6 +30,7 @@ import Fc1500.Machine
     defaultConfig,
     runMachine,
   )
+import Fc1500.Value (Code)
 
 -- | A parsed conformance vector.
 data Vector = Vector
@@ -50,6 +51,9 @@ data Vector = Vector
     -- | The row masks of the picture the run must be
     -- shown (SPEC 1.4); absent means it is not compared.
     vectorPicture :: Maybe [Integer],
+    -- | Whether the program text must be the canonical
+    -- disassembly of the program (SPEC 6.1, 2.5).
+    vectorCanonical :: Bool,
     -- | The program text, verbatim.
     vectorProgram :: Text
   }
@@ -134,6 +138,10 @@ data CheckFailure
     -- masks, then the run's; the run's side is absent when
     -- the run was shown no picture.
     WrongPicture (Maybe [Integer]) (Maybe [Integer])
+  | -- | The vector is marked canonical, and its program text
+    -- is not the canonical disassembly of its program (SPEC
+    -- 6.1, 2.5).
+    NotCanonical
   deriving (Eq, Show)
 
 -- | The name of a fault's constructor.
@@ -267,6 +275,18 @@ buildVector fields program = do
     _ -> Right ()
   sounds <- soundsField
   picture <- pictureField
+  canonical <-
+    case lookupField "canonical" fields of
+      Nothing -> Right False
+      Just field
+        | fieldValue field == "true" -> Right True
+        | otherwise ->
+            Left
+              ( MalformedField
+                  (fieldLine field)
+                  "canonical"
+                  (fieldValue field)
+              )
   case expectation of
     ExpectHalt _ ->
       case steps of
@@ -296,6 +316,7 @@ buildVector fields program = do
         vectorClock = fieldNumber clock,
         vectorSounds = sounds,
         vectorPicture = picture,
+        vectorCanonical = canonical,
         vectorProgram = program
       }
   where
@@ -308,7 +329,8 @@ buildVector fields program = do
         "cell-budget",
         "clock",
         "sounds",
-        "picture"
+        "picture",
+        "canonical"
       ]
     checkKeys _ [] = Right ()
     checkKeys seen (field : rest)
@@ -589,62 +611,71 @@ checkVector :: Vector -> Maybe CheckFailure
 checkVector vector =
   case assemble (vectorProgram vector) of
     Left err -> Just (AssemblyFailed err)
-    Right code ->
-      let config =
-            defaultConfig
-              { configCellBudget =
-                  fromMaybe
-                    (configCellBudget defaultConfig)
-                    (vectorCellBudget vector),
-                configStepBudget = vectorStepBudget vector,
-                configClock =
-                  maybe
-                    (configClock defaultConfig)
-                    toInteger
-                    (vectorClock vector)
-              }
-       in case runMachine config code of
-            Halted value steps cells heap sounds picture ->
-              case vectorExpect vector of
-                ExpectFault name ->
-                  Just (ExpectedFaultGotHalt name (readBack heap value))
-                ExpectHalt expected ->
-                  let actual = readBack heap value
-                   in if actual /= expected
-                        then Just (WrongValue expected actual)
-                        else
+    Right code
+      | vectorCanonical vector
+          && disassemble code /= Right (vectorProgram vector) ->
+          Just NotCanonical
+      | otherwise -> checkOutcome vector code
+
+-- | Run an assembled vector's program under its budgets
+-- and compare the outcome with the vector's expectation.
+checkOutcome :: Vector -> Code -> Maybe CheckFailure
+checkOutcome vector code =
+  let config =
+        defaultConfig
+          { configCellBudget =
+              fromMaybe
+                (configCellBudget defaultConfig)
+                (vectorCellBudget vector),
+            configStepBudget = vectorStepBudget vector,
+            configClock =
+              maybe
+                (configClock defaultConfig)
+                toInteger
+                (vectorClock vector)
+          }
+   in case runMachine config code of
+        Halted value steps cells heap sounds picture ->
+          case vectorExpect vector of
+            ExpectFault name ->
+              Just (ExpectedFaultGotHalt name (readBack heap value))
+            ExpectHalt expected ->
+              let actual = readBack heap value
+               in if actual /= expected
+                    then Just (WrongValue expected actual)
+                    else
+                      case checkCount
+                        WrongSteps
+                        (vectorSteps vector)
+                        steps of
+                        Just failure -> Just failure
+                        Nothing ->
                           case checkCount
-                            WrongSteps
-                            (vectorSteps vector)
-                            steps of
+                            WrongCells
+                            (vectorCells vector)
+                            cells of
                             Just failure -> Just failure
                             Nothing ->
-                              case checkCount
-                                WrongCells
-                                (vectorCells vector)
-                                cells of
-                                Just failure -> Just failure
-                                Nothing ->
-                                  case vectorSounds vector of
+                              case vectorSounds vector of
+                                Just wanted
+                                  | wanted /= sounds ->
+                                      Just (WrongSounds wanted sounds)
+                                _ ->
+                                  case vectorPicture vector of
                                     Just wanted
-                                      | wanted /= sounds ->
-                                          Just (WrongSounds wanted sounds)
-                                    _ ->
-                                      case vectorPicture vector of
-                                        Just wanted
-                                          | Just wanted /= picture ->
-                                              Just
-                                                ( WrongPicture
-                                                    (Just wanted)
-                                                    picture
-                                                )
-                                        _ -> Nothing
-            Faulted fault ->
-              case vectorExpect vector of
-                ExpectHalt _ -> Just (ExpectedHaltGotFault fault)
-                ExpectFault name
-                  | faultConstructor fault == name -> Nothing
-                  | otherwise -> Just (WrongFaultName name fault)
+                                      | Just wanted /= picture ->
+                                          Just
+                                            ( WrongPicture
+                                                (Just wanted)
+                                                picture
+                                            )
+                                    _ -> Nothing
+        Faulted fault ->
+          case vectorExpect vector of
+            ExpectHalt _ -> Just (ExpectedHaltGotFault fault)
+            ExpectFault name
+              | faultConstructor fault == name -> Nothing
+              | otherwise -> Just (WrongFaultName name fault)
   where
     checkCount build expected actual =
       case expected of

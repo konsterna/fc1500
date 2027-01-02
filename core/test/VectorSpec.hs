@@ -36,6 +36,7 @@ spec = do
               vectorClock = Nothing,
               vectorSounds = Nothing,
               vectorPicture = Nothing,
+              vectorCanonical = False,
               vectorProgram = "LDC 40\nLDC 2\nADD\nSTOP\n"
             }
 
@@ -140,6 +141,22 @@ spec = do
     it "rejects a malformed value" $ do
       parseVector "name: x\nexpect: halt (1 2\nsteps: 1\n\nSTOP\n"
         `shouldBe` Left (MalformedValue 2 "(1 2")
+
+    it "parses the canonical field and checks the program text" $ do
+      case parseVector "name: x\nexpect: halt 7\nsteps: 2\ncanonical: true\n\nLDC 7\nSTOP\n" of
+        Left err -> expectationFailure ("expected a vector, got " <> show err)
+        Right vector -> do
+          vectorCanonical vector `shouldBe` True
+          checkVector vector `shouldBe` Nothing
+
+    it "fails a canonical vector whose text is not canonical" $ do
+      case parseVector "name: x\nexpect: halt 7\nsteps: 2\ncanonical: true\n\n; a comment\nLDC 7\nSTOP\n" of
+        Left err -> expectationFailure ("expected a vector, got " <> show err)
+        Right vector -> checkVector vector `shouldBe` Just NotCanonical
+
+    it "rejects a canonical field with another value" $ do
+      parseVector "name: x\nexpect: halt 7\nsteps: 2\ncanonical: yes\n\nLDC 7\nSTOP\n"
+        `shouldBe` Left (MalformedField 4 "canonical" "yes")
 
     it "rejects a header with no program" $ do
       parseVector "name: x\nexpect: halt 1\nsteps: 1\n"
