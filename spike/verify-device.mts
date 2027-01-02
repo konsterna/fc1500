@@ -526,12 +526,19 @@ try {
   await page.keyboard.type('LENGTH(BUILD(800))');
   await page.keyboard.press('Enter');
   await waitForLabel('ERROR: HEAP FULL');
+  // The module lives in the device settings dialog (#114):
+  // the gear at the pane's right edge opens it, the toggle
+  // flips inside it, and Close puts it away.
+  await page.locator('#device-settings').click();
   await page.locator('#expansion-toggle').click();
+  await page.locator('#device-settings-close').click();
   await waitForLabel('MODULE FITTED: 5200 CELLS');
   await page.keyboard.type('LENGTH(BUILD(800))');
   await page.keyboard.press('Enter');
   await waitForLabel('800');
+  await page.locator('#device-settings').click();
   await page.locator('#expansion-toggle').click();
+  await page.locator('#device-settings-close').click();
   await waitForLabel('MODULE REMOVED: 1300 CELLS');
   await page.keyboard.type('LENGTH(BUILD(800))');
   await page.keyboard.press('Enter');
