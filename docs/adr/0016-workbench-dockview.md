@@ -22,3 +22,7 @@ Drag-and-dock layout is an intricate, solved problem: tab groups, split resizing
 - The web shell has its first runtime dependency. Its version moves are reviewed dependency changes like the toolchain pins, under the same quarantine.
 - The page is a fixed-height application rather than a scrolling document; each pane scrolls its own content.
 - The browser scenario follows the panes: it brings a tabbed-away pane forward before touching it, and it proves the docking itself by dragging the plotter's tab onto the inspector group and finding the pane shown there.
+
+## Amendment (2027-01-02, #111): the layout persists
+
+The visitor's arrangement is serialized on every layout change into the browser's local storage, under the one key `fc1500-workbench-layout`, and restored on load. A stored layout is honored only when its panels are exactly the page's seven panes - a layout from another version of the page, or a damaged one, falls back to the default rather than dropping or inventing a pane - and a restore the dock itself refuses likewise leaves the default standing. The title bar's actions side carries a Reset layout control, which re-reads the default layout captured at startup through the same guard and saves it. Storage that cannot be read or written degrades the feature to a session-only arrangement; nothing about the layout leaves the visitor's machine.

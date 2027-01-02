@@ -56,6 +56,25 @@ body {
   min-height: 2rem;
 }
 
+.layout-reset-button {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #45464e;
+  border-radius: 6px;
+  background: #2e2f36;
+  color: #e6e4dc;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.layout-reset-button:hover {
+  background: #383941;
+}
+
+.layout-reset-button:active {
+  background: #45464e;
+}
+
 #core-status {
   margin: 0;
   padding: 0.45rem 1rem;

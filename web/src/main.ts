@@ -30,5 +30,5 @@ if (root !== null) {
   actions.classList.add('page-header-actions');
   header.append(titleBlock, actions);
   root.append(header);
-  mountWorkbench(root);
+  mountWorkbench(root, actions);
 }
