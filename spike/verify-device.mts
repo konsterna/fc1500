@@ -711,6 +711,7 @@ try {
     undefined,
     { timeout: 10000 },
   );
+  await page.locator('#layout-menu-button').click();
   await page.locator('#layout-reset').click();
   // An inactive pane's content is not in the document at
   // all, so a missing paper is the hidden case too.

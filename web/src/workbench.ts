@@ -187,7 +187,7 @@ const addDefaultLayout = (api: DockviewApi): void => {
  * Mounts the workbench under the page's heading: the dock
  * and its seven panes - in the visitor's saved layout when
  * they have one (#111), the default otherwise - and the
- * Reset layout control in the title bar's actions side.
+ * title bar's menu, whose first item resets the layout.
  */
 export const mountWorkbench = (root: Element, headerActions: Element): void => {
   const deviceHost = document.createElement('div');
@@ -294,18 +294,67 @@ export const mountWorkbench = (root: Element, headerActions: Element): void => {
   api.onDidLayoutChange(() => {
     save();
   });
-  const resetButton = document.createElement('button');
-  resetButton.setAttribute('id', 'layout-reset');
-  resetButton.setAttribute('type', 'button');
-  resetButton.classList.add('layout-reset-button');
-  resetButton.append(document.createTextNode('Reset layout'));
-  blurOnClick(resetButton);
-  headerActions.append(resetButton);
-  resetButton.addEventListener('click', () => {
+  // The title bar's menu: the workbench's page-level
+  // commands live here, one item today - Reset layout -
+  // with room for the commands that follow it.
+  const menuWrap = document.createElement('div');
+  menuWrap.classList.add('layout-menu');
+  const menuButton = document.createElement('button');
+  menuButton.setAttribute('id', 'layout-menu-button');
+  menuButton.setAttribute('type', 'button');
+  menuButton.setAttribute('aria-haspopup', 'menu');
+  menuButton.setAttribute('aria-expanded', 'false');
+  menuButton.classList.add('layout-menu-button');
+  menuButton.append(document.createTextNode('Menu'));
+  const chevron = document.createElement('span');
+  chevron.classList.add('layout-menu-chevron');
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.append(document.createTextNode('▾'));
+  menuButton.append(chevron);
+  blurOnClick(menuButton);
+  const menu = document.createElement('div');
+  menu.classList.add('layout-menu-panel');
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  const resetItem = document.createElement('button');
+  resetItem.setAttribute('id', 'layout-reset');
+  resetItem.setAttribute('type', 'button');
+  resetItem.setAttribute('role', 'menuitem');
+  resetItem.classList.add('layout-menu-item');
+  resetItem.append(document.createTextNode('Reset layout'));
+  blurOnClick(resetItem);
+  menu.append(resetItem);
+  menuWrap.append(menuButton, menu);
+  headerActions.append(menuWrap);
+  const setMenuOpen = (open: boolean): void => {
+    menu.hidden = !open;
+    menuButton.setAttribute('aria-expanded', String(open));
+  };
+  const menuIsOpen = (): boolean => menu.hidden === false;
+  menuButton.addEventListener('click', () => {
+    setMenuOpen(!menuIsOpen());
+  });
+  resetItem.addEventListener('click', () => {
+    setMenuOpen(false);
     const parsed: unknown = JSON.parse(defaultLayoutText);
     if (isSerializedLayout(parsed)) {
       api.fromJSON(parsed);
     }
     save();
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (
+      menuIsOpen() &&
+      event.target instanceof Node &&
+      !menuWrap.contains(event.target)
+    ) {
+      setMenuOpen(false);
+    }
+  });
+  menuWrap.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      setMenuOpen(false);
+      menuButton.focus();
+    }
   });
 };
