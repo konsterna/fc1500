@@ -1,0 +1,10 @@
+; The step budget bounds executed instructions (SPEC 1.4):
+; the LDC spends the whole budget of one, and running off the
+; end of the control list executes no instruction, so the run
+; halts with the value instead of faulting.
+name: budget-run-off-end
+expect: halt 7
+steps: 1
+step-budget: 1
+
+LDC 7
