@@ -183,6 +183,31 @@ body {
   word-break: break-word;
 }
 
+.inspector-frames {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0 0 0.5rem;
+}
+
+.inspector-frame {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  text-align: left;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid #8a8474;
+  border-radius: 6px;
+  background: #ddd9d2;
+  color: #1c1e22;
+  cursor: pointer;
+}
+
+.inspector-frame.selected {
+  background: #2f6fdd;
+  border-color: #2f6fdd;
+  color: #ffffff;
+}
+
 .device {
   position: relative;
   max-width: 1170px;

@@ -8,7 +8,9 @@
 -- on, so a state the inspector shows is a state the runner
 -- passes through.
 module Fc1500.Inspect
-  ( Snapshot (..),
+  ( FrameKind (..),
+    FrameSnapshot (..),
+    Snapshot (..),
     SnapshotStatus (..),
     inspectSteps,
     inspectSource,
@@ -45,8 +47,29 @@ data SnapshotStatus
     SnapshotFaulted Fault Text
   deriving (Eq, Show)
 
+-- | The kind of a dump frame: a call frame saved by AP or
+-- RAP, or a branch (control) frame saved by SEL.
+data FrameKind
+  = CallFrameKind
+  | BranchFrameKind
+  deriving (Eq, Show)
+
+-- | One dump frame in display form (SPEC 5.7): its kind and
+-- its own saved registers. A call frame carries its saved
+-- stack, environment and control list; a branch frame
+-- carries only the control list it resumes at JOIN, and its
+-- stack and environment are empty.
+data FrameSnapshot = FrameSnapshot
+  { frameKind :: FrameKind,
+    frameStack :: [Text],
+    frameEnv :: [Text],
+    frameControl :: [Text]
+  }
+  deriving (Eq, Show)
+
 -- | One moment of a run, in display form: the status, the
--- counters, and S / E / C / D as lines of text.
+-- counters, S / E / C as lines of text, and the dump as
+-- frame snapshots, most recently saved first.
 data Snapshot = Snapshot
   { snapshotStatus :: SnapshotStatus,
     snapshotSteps :: Int,
@@ -54,7 +77,7 @@ data Snapshot = Snapshot
     snapshotStack :: [Text],
     snapshotEnv :: [Text],
     snapshotControl :: [Text],
-    snapshotDump :: [Text]
+    snapshotDump :: [FrameSnapshot]
   }
   deriving (Eq, Show)
 
@@ -101,7 +124,7 @@ snapshotOf status state steps =
       snapshotStack = map valueText (stateStack state),
       snapshotEnv = envTexts heap (stateEnv state),
       snapshotControl = map (instructionText heap) (stateControl state),
-      snapshotDump = map (frameText heap) (stateDump state)
+      snapshotDump = map (frameSnapshotOf heap) (stateDump state)
     }
   where
     heap = stateHeap state
@@ -147,32 +170,37 @@ instructionText heap instruction =
   where
     codeText code = Text.intercalate " " (map (instructionText heap) code)
 
--- | One dump frame in display form: a call frame with its
--- saved stack and environment and the head of its control
--- list, a control frame with the head of the list it resumes.
-frameText :: Heap -> DumpFrame -> Text
-frameText heap frame =
+-- | One dump frame as a frame snapshot: a call frame with
+-- its saved stack, environment and full control list, a
+-- branch frame with the full list it resumes at JOIN.
+frameSnapshotOf :: Heap -> DumpFrame -> FrameSnapshot
+frameSnapshotOf heap frame =
   case frame of
     CallFrame stack env control ->
-      "CALL S:["
-        <> Text.intercalate " " (map valueText stack)
-        <> "] E:["
-        <> Text.intercalate " " (envTexts heap env)
-        <> "] C:"
-        <> headText control
-    ControlFrame control -> "BRANCH C:" <> headText control
+      FrameSnapshot
+        CallFrameKind
+        (map valueText stack)
+        (envTexts heap env)
+        (map (instructionText heap) control)
+    ControlFrame control ->
+      FrameSnapshot
+        BranchFrameKind
+        []
+        []
+        (map (instructionText heap) control)
   where
     valueText value = displayReadValue (readBack heap value)
-    headText [] = "(END)"
-    headText (instruction : _) = instructionText heap instruction
 
 -- | A snapshot in the bridge's text form: one fact per line.
 -- The header lines are STATUS (running, halted or faulted),
 -- STEPS and CELLS, then VALUE for a halt or FAULT for a
--- fault, then one line per register entry, prefixed S, E, C
--- or D. Display texts never contain a newline (the notation
--- of 6.2 escapes them in text literals), so the form parses
--- by lines, structurally, with nothing left to trust.
+-- fault, then one line per register entry, prefixed S, E or
+-- C, then the dump: for each frame a header line, D CALL or
+-- D BRANCH, followed by the frame's own register lines,
+-- prefixed DS, DE and DC. Display texts never contain a
+-- newline (the notation of 6.2 escapes them in text
+-- literals), so the form parses by lines, structurally,
+-- with nothing left to trust.
 snapshotText :: Snapshot -> Text
 snapshotText snap =
   Text.unlines $
@@ -184,10 +212,18 @@ snapshotText snap =
       <> map ("S " <>) (snapshotStack snap)
       <> map ("E " <>) (snapshotEnv snap)
       <> map ("C " <>) (snapshotControl snap)
-      <> map ("D " <>) (snapshotDump snap)
+      <> concatMap frameLines (snapshotDump snap)
   where
     (statusWord, outcomeLines) =
       case snapshotStatus snap of
         SnapshotRunning -> ("running", [])
         SnapshotHalted value -> ("halted", ["VALUE " <> value])
         SnapshotFaulted _ line -> ("faulted", ["FAULT " <> line])
+    frameLines frame =
+      [ "D " <> kindWord (frameKind frame)
+      ]
+        <> map ("DS " <>) (frameStack frame)
+        <> map ("DE " <>) (frameEnv frame)
+        <> map ("DC " <>) (frameControl frame)
+    kindWord CallFrameKind = "CALL"
+    kindWord BranchFrameKind = "BRANCH"

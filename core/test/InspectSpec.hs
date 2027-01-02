@@ -15,7 +15,9 @@ import qualified Data.Text.IO as TextIO
 import Fc1500.Asm (assemble)
 import Fc1500.Display (displayReadValue)
 import Fc1500.Inspect
-  ( Snapshot (..),
+  ( FrameKind (..),
+    FrameSnapshot (..),
+    Snapshot (..),
     SnapshotStatus (..),
     inspectSource,
     inspectSteps,
@@ -99,6 +101,21 @@ spec = do
           snapshotStatus snap `shouldBe` SnapshotHalted "120"
           snapshotSteps snap `shouldBe` 77
 
+    it "shows each dump frame with its own saved registers" $ do
+      case assemble factorialProgram of
+        Left err -> fail (show err)
+        Right code -> do
+          -- Step 14 is just after the recursive AP: the dump
+          -- holds the frame that AP saved, the branch frame
+          -- SEL saved under it, and the frame RAP saved at the
+          -- start, most recent first (SPEC 5.7).
+          let snap = inspectSteps defaultConfig code 14
+          snapshotDump snap
+            `shouldBe` [ FrameSnapshot CallFrameKind ["5"] ["5", "<CLOSURE>"] ["MUL", "JOIN"],
+                         FrameSnapshot BranchFrameKind [] [] ["RTN"],
+                         FrameSnapshot CallFrameKind [] ["<CLOSURE>"] ["STOP"]
+                       ]
+
     it "shows the state before a fault, counting the faulting instruction" $ do
       case inspectSource defaultConfig "LDC 1\nLDC 0\nDIV\nSTOP\n" 10 of
         Left err -> fail (Text.unpack err)
@@ -126,6 +143,25 @@ spec = do
           text `shouldSatisfy` Text.isInfixOf "CELLS 8\n"
           text `shouldSatisfy` Text.isInfixOf "VALUE 120\n"
           text `shouldSatisfy` Text.isInfixOf "S 120\n"
+
+    it "carries each frame as a header line and its register lines" $ do
+      case inspectSource defaultConfig factorialProgram 14 of
+        Left err -> fail (Text.unpack err)
+        Right snap -> do
+          let text = snapshotText snap
+          text
+            `shouldSatisfy` Text.isInfixOf
+              "D CALL\n\
+              \DS 5\n\
+              \DE 5\n\
+              \DE <CLOSURE>\n\
+              \DC MUL\n\
+              \DC JOIN\n\
+              \D BRANCH\n\
+              \DC RTN\n\
+              \D CALL\n\
+              \DE <CLOSURE>\n\
+              \DC STOP\n"
 
   describe "agreement with the conformance vectors" $ do
     it "reaches every vector's expected outcome by stepping" $ do

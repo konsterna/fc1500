@@ -264,7 +264,35 @@ try {
   await page.screenshot({ path: '/tmp/fc1500-inspector.png', fullPage: true });
   await page.locator('#inspector-reset').click();
   await waitForInspectorStatus('Steps 0');
-  console.log('inspector scenario: step, run and reset OK');
+
+  // The frame list (#98, SPEC 5.7): fourteen steps in, just
+  // after the recursive AP, the dump holds three frames.
+  // Selecting the outermost one - the frame RAP saved - shows
+  // its saved registers: an empty stack, the dictionary
+  // environment, and the control list resuming at STOP.
+  for (let i = 0; i < 14; i += 1) {
+    await page.locator('#inspector-step').click();
+  }
+  await waitForInspectorStatus('Steps 14');
+  const frameButtons = page.locator('#inspector-d .inspector-frame');
+  const frameCount = await frameButtons.count();
+  if (frameCount !== 3) {
+    throw new Error(`inspector shows ${String(frameCount)} frames at step 14, expected 3`);
+  }
+  const outerHeadline = await frameButtons.nth(2).textContent();
+  if (outerHeadline !== 'CALL STOP') {
+    throw new Error(`outer frame headline is ${JSON.stringify(outerHeadline)}, expected CALL STOP`);
+  }
+  await frameButtons.nth(2).click();
+  const frameDetail = await page.locator('#inspector-frame-detail').textContent();
+  if (frameDetail !== 'E <CLOSURE>\nC STOP') {
+    throw new Error(
+      `outer frame detail is ${JSON.stringify(frameDetail)}, expected the dictionary environment and STOP`,
+    );
+  }
+  await page.locator('#inspector-reset').click();
+  await waitForInspectorStatus('Steps 0');
+  console.log('inspector scenario: step, run, reset and frames OK');
 
   // Program files (#25, SPEC section 4): the definitions on
   // the device (FACT, with F1 assigned to it) save to a file
