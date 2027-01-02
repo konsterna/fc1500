@@ -222,6 +222,11 @@ try {
   await waitForAnnunciator('busy', false);
   console.log('device scenario: power, DEF, RUN, RESERVE and the function key OK');
 
+  // The panel's opening program, verbatim (inspector.ts's
+  // DEFAULT_SOURCE), for the phases that return to it.
+  const DEFAULT_SOURCE_TEXT =
+    'DUM\nLDC 5\nLDF fact\nRAP\nSTOP\n\nfact:\n  LD 0\n  LDC 0\n  EQ\n  SEL done recurse\n  RTN\n\ndone:\n  LDC 1\n  JOIN\n\nrecurse:\n  LD 0\n  LD 0\n  LDC 1\n  SUB\n  LD 1\n  AP\n  MUL\n  JOIN\n';
+
   // The inspector (#23): the panel opens on the factorial
   // program of the conformance suite (vector 14). Three steps
   // in, the control head is RAP; running to the end must land
@@ -284,15 +289,72 @@ try {
     throw new Error(`outer frame headline is ${JSON.stringify(outerHeadline)}, expected CALL STOP`);
   }
   await frameButtons.nth(2).click();
-  const frameDetail = await page.locator('#inspector-frame-detail').textContent();
-  if (frameDetail !== 'E <CLOSURE>\nC STOP') {
+  const detailValues = page.locator('#inspector-frame-detail .inspector-value');
+  if ((await detailValues.count()) !== 1) {
+    throw new Error('outer frame detail should hold exactly one saved value');
+  }
+  const detailValueText = await detailValues.nth(0).textContent();
+  if (detailValueText !== '<CLOSURE>') {
     throw new Error(
-      `outer frame detail is ${JSON.stringify(frameDetail)}, expected the dictionary environment and STOP`,
+      `outer frame's saved environment is ${JSON.stringify(detailValueText)}, expected the dictionary closure`,
     );
+  }
+  const detailText = await page.locator('#inspector-frame-detail').textContent();
+  if (detailText === null || !detailText.includes('C STOP')) {
+    throw new Error('outer frame detail should resume at STOP');
   }
   await page.locator('#inspector-reset').click();
   await waitForInspectorStatus('Steps 0');
   console.log('inspector scenario: step, run, reset and frames OK');
+
+  // Expandable values (#99, SPEC 5.7): a list program halts
+  // with (1 2) on the stack; expanding it shows its head and
+  // tail, and expanding the tail shows (2)'s own components.
+  await page.locator('#inspector-source').fill('LDC nil\nLDC 2\nCONS\nLDC 1\nCONS\nSTOP\n');
+  await page.locator('#inspector-source').dispatchEvent('change');
+  await page.locator('#inspector-run').click();
+  await waitForInspectorStatus('Halted: (1 2)');
+  await page.locator('#inspector-s .inspector-toggle').click();
+  const stackAfterOpen = await page.locator('#inspector-s').textContent();
+  if (stackAfterOpen === null || !stackAfterOpen.includes('(2)')) {
+    throw new Error('expanding the halted list should show its tail (2)');
+  }
+  const stackToggles = page.locator('#inspector-s .inspector-toggle');
+  if ((await stackToggles.count()) !== 2) {
+    throw new Error('the opened list should offer exactly its own and its tail toggle');
+  }
+  await stackToggles.nth(1).click();
+  const stackAfterTail = await page.locator('#inspector-s').textContent();
+  if (stackAfterTail === null || !stackAfterTail.includes('NIL')) {
+    throw new Error('expanding the tail should show its own tail NIL');
+  }
+
+  // A closure expands to its code and its captured
+  // environment, and the recursive knot appears as a
+  // reference to the closure's own cell: back on the
+  // factorial at step 14, expanding E 1 shows the code and
+  // the address @1 twice - the closure's own, and env0's.
+  await page.locator('#inspector-source').fill(DEFAULT_SOURCE_TEXT);
+  await page.locator('#inspector-source').dispatchEvent('change');
+  await waitForInspectorStatus('Steps 0');
+  for (let i = 0; i < 14; i += 1) {
+    await page.locator('#inspector-step').click();
+  }
+  await waitForInspectorStatus('Steps 14');
+  await page.locator('#inspector-e .inspector-value').nth(1).locator('.inspector-toggle').click();
+  const envText = await page.locator('#inspector-e').textContent();
+  if (envText === null || !envText.includes('LD 0 LDC 0 EQ')) {
+    throw new Error('expanding the closure should show its code');
+  }
+  const addressMentions = envText.split('@1').length - 1;
+  if (addressMentions < 2) {
+    throw new Error(
+      `the closure's cell should be named by the closure and by its env0 reference; env shows ${JSON.stringify(envText)}`,
+    );
+  }
+  await page.locator('#inspector-reset').click();
+  await waitForInspectorStatus('Steps 0');
+  console.log('inspector scenario: expandable values OK');
 
   // Program files (#25, SPEC section 4): the definitions on
   // the device (FACT, with F1 assigned to it) save to a file

@@ -22,6 +22,7 @@ import Fc1500.Inspect
     inspectSource,
     inspectSteps,
     snapshotText,
+    valueTreeText,
   )
 import Fc1500.Machine (Config (..), defaultConfig)
 import Fc1500.Vector
@@ -162,6 +163,48 @@ spec = do
               \D CALL\n\
               \DE <CLOSURE>\n\
               \DC STOP\n"
+
+  describe "valueTreeText" $ do
+    -- The list (1 2), built tail first: the (2) pair is cell
+    -- 0, the (1 2) pair is cell 1, and the run halts at
+    -- step 6 with the list on the stack.
+    let listProgram =
+          Text.unlines ["LDC nil", "LDC 2", "CONS", "LDC 1", "CONS", "STOP"]
+    it "renders a pair as its address, its display form and its two children" $ do
+      valueTreeText defaultConfig listProgram 6 "S 0"
+        `shouldBe` Right
+          "NODE pair @1 (1 2)\n\
+          \CHILD head int - - 1\n\
+          \CHILD tail pair @0 X (2)\n"
+    it "follows a path of steps from the located value" $ do
+      valueTreeText defaultConfig listProgram 6 "S 0 tail"
+        `shouldBe` Right
+          "NODE pair @0 (2)\n\
+          \CHILD head int - - 2\n\
+          \CHILD tail nil - - NIL\n"
+    it "renders a closure as its code and its captured environment, the knot a reference" $ do
+      valueTreeText defaultConfig factorialProgram 14 "E 1"
+        `shouldBe` Right
+          "NODE closure @1 <CLOSURE>\n\
+          \CHILD code code - - (LD 0 LDC 0 EQ SEL (LDC 1 JOIN) (LD 0 LD 0 LDC 1 SUB LD 1 AP MUL JOIN) RTN)\n\
+          \CHILD env0 closure @1 R <CLOSURE>\n"
+    it "locates values in the live environment and in a frame" $ do
+      valueTreeText defaultConfig factorialProgram 14 "E 0"
+        `shouldBe` Right "NODE int - 4\n"
+      valueTreeText defaultConfig factorialProgram 14 "D 0 S 0"
+        `shouldBe` Right "NODE int - 5\n"
+    it "answers NO SUCH VALUE for places and paths that do not resolve" $ do
+      valueTreeText defaultConfig factorialProgram 14 "S 9"
+        `shouldBe` Left "ERROR: NO SUCH VALUE"
+      valueTreeText defaultConfig factorialProgram 3 "S 0 head"
+        `shouldBe` Left "ERROR: NO SUCH VALUE"
+      valueTreeText defaultConfig factorialProgram 14 "D 1 S 0"
+        `shouldBe` Left "ERROR: NO SUCH VALUE"
+      valueTreeText defaultConfig factorialProgram 14 "sideways"
+        `shouldBe` Left "ERROR: NO SUCH VALUE"
+    it "reports an assembly error as a display line" $ do
+      valueTreeText defaultConfig "BOGUS\n" 0 "S 0"
+        `shouldBe` Left "ASSEMBLY ERROR LINE 1: UNKNOWN MNEMONIC BOGUS"
 
   describe "agreement with the conformance vectors" $ do
     it "reaches every vector's expected outcome by stepping" $ do

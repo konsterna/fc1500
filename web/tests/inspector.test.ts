@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CoreResult } from '../src/session';
+import type { InspectValueFunction } from '../src/core';
 import {
   createInspector,
-  frameDetail,
   frameHeadline,
   parseSnapshot,
+  parseValueTree,
   pause,
   refresh,
   resetInspector,
@@ -14,6 +15,7 @@ import {
   setSource,
   startRun,
   stepOnce,
+  toggleValue,
   STEP_CAP,
   type InspectorState,
 } from '../src/inspector';
@@ -33,6 +35,22 @@ const framedText =
   'D CALL\nDS 5\nDE 5\nDE <CLOSURE>\nDC MUL\nDC JOIN\n' +
   'D BRANCH\nDC RTN\n' +
   'D CALL\nDE <CLOSURE>\nDC STOP\n';
+
+/** The (1 2) pair at the halt of the list program, and its tail, as value trees. */
+const pairTreeText =
+  'NODE pair @1 (1 2)\nCHILD head int - - 1\nCHILD tail pair @0 X (2)\n';
+const tailTreeText = 'NODE pair @0 (2)\nCHILD head int - - 2\nCHILD tail nil - - NIL\n';
+
+/** A fake value-tree bridge: canned answers by query, an error for anything else. */
+const fakeInspectValue: InspectValueFunction = (_source, query) => {
+  if (query === '6 S 0') {
+    return { ok: true, text: pairTreeText };
+  }
+  if (query === '6 S 0 tail') {
+    return { ok: true, text: tailTreeText };
+  }
+  return { ok: false, text: 'ERROR: NO SUCH VALUE' };
+};
 
 /** A fake bridge: canned answers by step count, or one fixed result. */
 const fakeInspect =
@@ -124,13 +142,6 @@ describe('frames', () => {
     expect(frameHeadline({ kind: 'call', stack: [], env: [], control: [] })).toBe('CALL (END)');
   });
 
-  it('details a frame as its saved register lines', () => {
-    expect(
-      frameDetail({ kind: 'call', stack: ['5'], env: ['5', '<CLOSURE>'], control: ['MUL', 'JOIN'] }),
-    ).toBe('S 5\nE 5\nE <CLOSURE>\nC MUL\nC JOIN');
-    expect(frameDetail({ kind: 'branch', stack: [], env: [], control: ['RTN'] })).toBe('C RTN');
-  });
-
   it('selects a frame, clamped to the dump, and keeps the selection while it stays in range', () => {
     const at14 = refresh({ ...createInspector('DUM\n'), steps: 14 }, fakeInspect());
     expect(at14.snapshot?.dump.length).toBe(3);
@@ -141,6 +152,79 @@ describe('frames', () => {
     expect(selectFrame(at14, -1).selectedFrame).toBe(0);
     const stepped = stepOnce(picked, fakeInspect());
     expect(stepped.selectedFrame).toBe(0);
+  });
+});
+
+describe('parseValueTree', () => {
+  it('parses a pair tree with its children', () => {
+    expect(parseValueTree(pairTreeText)).toEqual({
+      kind: 'pair',
+      address: 1,
+      display: '(1 2)',
+      children: [
+        { step: 'head', kind: 'int', address: null, expandable: false, reference: false, display: '1' },
+        { step: 'tail', kind: 'pair', address: 0, expandable: true, reference: false, display: '(2)' },
+      ],
+    });
+  });
+
+  it('parses a closure tree: the code a leaf, the environment knot a reference', () => {
+    const node = parseValueTree(
+      'NODE closure @1 <CLOSURE>\nCHILD code code - - (LD 0 RTN)\nCHILD env0 closure @1 R <CLOSURE>\n',
+    );
+    expect(node?.children).toEqual([
+      { step: 'code', kind: 'code', address: null, expandable: false, reference: false, display: '(LD 0 RTN)' },
+      { step: 'env0', kind: 'closure', address: 1, expandable: false, reference: true, display: '<CLOSURE>' },
+    ]);
+  });
+
+  it('parses a leaf tree', () => {
+    expect(parseValueTree('NODE int - 4\n')).toEqual({
+      kind: 'int',
+      address: null,
+      display: '4',
+      children: [],
+    });
+  });
+
+  it('rejects malformed trees', () => {
+    expect(parseValueTree('')).toBeNull();
+    expect(parseValueTree('CHILD head int - - 1\n')).toBeNull();
+    expect(parseValueTree('NODE pair @1\n')).toBeNull();
+    expect(parseValueTree('NODE widget - 4\n')).toBeNull();
+    expect(parseValueTree('NODE pair @x (1 2)\n')).toBeNull();
+    expect(parseValueTree('NODE pair @1 (1 2)\nCHILD head int - Q 1\n')).toBeNull();
+    expect(parseValueTree('NODE pair @1 (1 2)\nCHILD middle int - - 1\n')).toBeNull();
+    expect(parseValueTree('NODE pair @1 (1 2)\nS 1\n')).toBeNull();
+  });
+});
+
+describe('value expansion', () => {
+  it('expands and collapses a value, fetching its tree once', () => {
+    const at6 = refresh({ ...createInspector('list\n'), steps: 6 }, fakeInspect());
+    const opened = toggleValue(at6, fakeInspectValue, 'S 0');
+    expect(opened.expanded).toEqual(['S 0']);
+    expect(opened.valueNodes['S 0']?.display).toBe('(1 2)');
+    const deeper = toggleValue(opened, fakeInspectValue, 'S 0 tail');
+    expect(deeper.expanded).toEqual(['S 0', 'S 0 tail']);
+    const closed = toggleValue(deeper, fakeInspectValue, 'S 0');
+    expect(closed.expanded).toEqual([]);
+    expect(closed.valueNodes).toEqual({});
+  });
+
+  it('leaves the state alone when the value does not resolve', () => {
+    const at6 = refresh({ ...createInspector('list\n'), steps: 6 }, fakeInspect());
+    const tried = toggleValue(at6, fakeInspectValue, 'S 9');
+    expect(tried.expanded).toEqual([]);
+    expect(tried.valueNodes).toEqual({});
+  });
+
+  it('collapses every expansion when the panel refreshes', () => {
+    const at6 = refresh({ ...createInspector('list\n'), steps: 6 }, fakeInspect());
+    const opened = toggleValue(at6, fakeInspectValue, 'S 0');
+    const stepped = stepOnce(opened, fakeInspect());
+    expect(stepped.expanded).toEqual([]);
+    expect(stepped.valueNodes).toEqual({});
   });
 });
 

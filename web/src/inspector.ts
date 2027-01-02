@@ -10,7 +10,7 @@
  * is parsed structurally here, never trusted.
  */
 
-import type { InspectFunction } from './core';
+import type { InspectFunction, InspectValueFunction } from './core';
 
 /** The program the panel opens with: the factorial of the conformance suite (SPEC 6, vector 14), verbatim. It halts with 120 in 77 steps using 8 cells. */
 export const DEFAULT_SOURCE = `DUM
@@ -73,7 +73,28 @@ export type Snapshot = SnapshotBase &
     | { readonly status: 'faulted'; readonly fault: string }
   );
 
-/** The panel's state: the program, the steps asked for, what the last call answered, and which dump frame is selected. */
+/** A value's kind in the tree form of the core: the register kinds, and code for a closure's code child. */
+export type ValueKind = 'int' | 'bool' | 'text' | 'nil' | 'pair' | 'closure' | 'dummy' | 'code';
+
+/** One component of an expanded value: the step that reaches it, and whether it expands further or is a reference to a cell already on its path. */
+export type ValueChild = {
+  readonly step: string;
+  readonly kind: ValueKind;
+  readonly address: number | null;
+  readonly expandable: boolean;
+  readonly reference: boolean;
+  readonly display: string;
+};
+
+/** One value rendered one level deep by the core (SPEC 5.7): its kind, its cell address if it is heap-backed, its display form, and its components. */
+export type ValueNode = {
+  readonly kind: ValueKind;
+  readonly address: number | null;
+  readonly display: string;
+  readonly children: readonly ValueChild[];
+};
+
+/** The panel's state: the program, the steps asked for, what the last call answered, which dump frame is selected, and the value expansions (paths opened, and the trees fetched for them). */
 export type InspectorState = {
   readonly source: string;
   readonly steps: number;
@@ -81,6 +102,8 @@ export type InspectorState = {
   readonly error: string | null;
   readonly running: boolean;
   readonly selectedFrame: number;
+  readonly expanded: readonly string[];
+  readonly valueNodes: Readonly<Record<string, ValueNode>>;
 };
 
 /** A fresh panel over a program: nothing asked, nothing shown yet. */
@@ -91,6 +114,8 @@ export const createInspector = (source: string): InspectorState => ({
   error: null,
   running: false,
   selectedFrame: 0,
+  expanded: [],
+  valueNodes: {},
 });
 
 /** A non-negative decimal count, or null: read structurally, digit by digit. */
@@ -264,11 +289,27 @@ const clampSelection = (index: number, snapshot: Snapshot | null): number => {
 export const refresh = (state: InspectorState, inspect: InspectFunction): InspectorState => {
   const result = inspect(state.source, String(state.steps));
   if (!result.ok) {
-    return { ...state, snapshot: null, error: result.text, running: false, selectedFrame: 0 };
+    return {
+      ...state,
+      snapshot: null,
+      error: result.text,
+      running: false,
+      selectedFrame: 0,
+      expanded: [],
+      valueNodes: {},
+    };
   }
   const snapshot = parseSnapshot(result.text);
   if (snapshot === null) {
-    return { ...state, snapshot: null, error: 'ERROR: CORE FAULT', running: false, selectedFrame: 0 };
+    return {
+      ...state,
+      snapshot: null,
+      error: 'ERROR: CORE FAULT',
+      running: false,
+      selectedFrame: 0,
+      expanded: [],
+      valueNodes: {},
+    };
   }
   const keepRunning =
     state.running && snapshot.status === 'running' && state.steps < STEP_CAP;
@@ -278,6 +319,8 @@ export const refresh = (state: InspectorState, inspect: InspectFunction): Inspec
     error: null,
     running: keepRunning,
     selectedFrame: clampSelection(state.selectedFrame, snapshot),
+    expanded: [],
+    valueNodes: {},
   };
 };
 
@@ -291,13 +334,156 @@ export const selectFrame = (state: InspectorState, index: number): InspectorStat
 export const frameHeadline = (frame: FrameSnapshot): string =>
   `${frame.kind === 'call' ? 'CALL' : 'BRANCH'} ${frame.control.at(0) ?? '(END)'}`;
 
-/** A frame's saved registers as display lines, in the register notation of the panel. */
-export const frameDetail = (frame: FrameSnapshot): string =>
-  [
-    ...frame.stack.map((value) => `S ${value}`),
-    ...frame.env.map((value) => `E ${value}`),
-    ...frame.control.map((instruction) => `C ${instruction}`),
-  ].join('\n');
+/** A kind word of the tree form, or null: the set is fixed by the core. */
+const parseKind = (text: string): ValueKind | null => {
+  switch (text) {
+    case 'int':
+    case 'bool':
+    case 'text':
+    case 'nil':
+    case 'pair':
+    case 'closure':
+    case 'dummy':
+    case 'code':
+      return text;
+    default:
+      return null;
+  }
+};
+
+/** A run of decimal digits, or not: read character by character. */
+const isDigits = (text: string): boolean =>
+  text !== '' && Array.from(text).every((char) => char >= '0' && char <= '9');
+
+/** An address field of the tree form: - for no cell, @n for a cell, and anything else is not the form. */
+const parseAddressField = (text: string): { readonly valid: boolean; readonly address: number | null } => {
+  if (text === '-') {
+    return { valid: true, address: null };
+  }
+  if (text.startsWith('@') && isDigits(text.slice(1))) {
+    return { valid: true, address: Number(text.slice(1)) };
+  }
+  return { valid: false, address: null };
+};
+
+/** A step word of the tree form: head, tail, code, or envN for a closure's environment entry. */
+const isStepWord = (text: string): boolean =>
+  text === 'head' ||
+  text === 'tail' ||
+  text === 'code' ||
+  (text.startsWith('env') && isDigits(text.slice(3)));
+
+/** Split a tree line into its first fields and the display text that follows, which may itself contain spaces. */
+const splitFields = (line: string, fields: number): readonly string[] | null => {
+  const parts = line.split(' ');
+  if (parts.length <= fields) {
+    return null;
+  }
+  const head = parts.slice(0, fields);
+  const display = parts.slice(fields).join(' ');
+  return display === '' ? null : [...head, display];
+};
+
+/** Parse one CHILD line of a tree, or null. */
+const parseChildLine = (line: string): ValueChild | null => {
+  const fields = splitFields(line, 5);
+  if (fields?.[0] !== 'CHILD') {
+    return null;
+  }
+  const step = fields[1] ?? '';
+  const kind = parseKind(fields[2] ?? '');
+  const address = parseAddressField(fields[3] ?? '');
+  const flag = fields[4] ?? '';
+  if (!isStepWord(step) || kind === null || !address.valid) {
+    return null;
+  }
+  if (flag !== 'X' && flag !== 'R' && flag !== '-') {
+    return null;
+  }
+  return {
+    step,
+    kind,
+    address: address.address,
+    expandable: flag === 'X',
+    reference: flag === 'R',
+    display: fields[5] ?? '',
+  };
+};
+
+/**
+ * Parse a value tree text (the line form of the core's
+ * valueTreeText): one NODE line, then one CHILD line per
+ * component, and nothing else. Returns null for anything
+ * that is not exactly that form.
+ */
+export const parseValueTree = (text: string): ValueNode | null => {
+  const lines = text.split('\n');
+  const body = lines.at(-1) === '' ? lines.slice(0, -1) : lines;
+  const nodeLine = body.at(0);
+  if (nodeLine === undefined) {
+    return null;
+  }
+  const fields = splitFields(nodeLine, 3);
+  if (fields?.[0] !== 'NODE') {
+    return null;
+  }
+  const kind = parseKind(fields[1] ?? '');
+  const address = parseAddressField(fields[2] ?? '');
+  if (kind === null || !address.valid) {
+    return null;
+  }
+  const childLines = body.slice(1);
+  const children = childLines.flatMap((line) => {
+    const child = parseChildLine(line);
+    return child === null ? [] : [child];
+  });
+  if (children.length !== childLines.length) {
+    return null;
+  }
+  return { kind, address: address.address, display: fields[3] ?? '', children };
+};
+
+/**
+ * Open or close a value's expansion (SPEC 5.7). Opening asks
+ * the core for the value's tree at the panel's current step
+ * count - unless it is already fetched - and records the
+ * path as open; closing drops the path and every path under
+ * it, with their trees. A value that does not resolve, or an
+ * answer that does not parse, leaves the state as it was.
+ */
+export const toggleValue = (
+  state: InspectorState,
+  inspectValue: InspectValueFunction,
+  path: string,
+): InspectorState => {
+  if (state.expanded.includes(path)) {
+    const kept = state.expanded.filter(
+      (open) => open !== path && !open.startsWith(`${path} `),
+    );
+    const nodes = Object.fromEntries(
+      Object.entries(state.valueNodes).filter(
+        ([key]) => key !== path && !key.startsWith(`${path} `),
+      ),
+    );
+    return { ...state, expanded: kept, valueNodes: nodes };
+  }
+  if (state.valueNodes[path] !== undefined) {
+    return { ...state, expanded: [...state.expanded, path] };
+  }
+  const result = inspectValue(state.source, `${String(state.steps)} ${path}`);
+  if (!result.ok) {
+    return state;
+  }
+  const node = parseValueTree(result.text);
+  if (node === null) {
+    return state;
+  }
+  return {
+    ...state,
+    expanded: [...state.expanded, path],
+    valueNodes: { ...state.valueNodes, [path]: node },
+  };
+};
 
 /** Step: one more instruction, any run paused. */
 export const stepOnce = (state: InspectorState, inspect: InspectFunction): InspectorState =>

@@ -3,7 +3,7 @@
 
 -- | The device shell's Haskell half: the fc1500-core library,
 -- compiled with GHC's JavaScript backend, exposed to the web
--- shell as five synchronous functions on @globalThis.fc1500@:
+-- shell as eight synchronous functions on @globalThis.fc1500@:
 --
 -- * @evaluate(definitions, expression, budget)@ - RUN mode
 --   (SPEC 5.4)
@@ -13,6 +13,13 @@
 --   5.7, ADR 0013): assemble the program and replay it from
 --   its initial state by at most the given number of steps;
 --   the text of a success is the snapshot in its line form.
+-- * @inspectValue(source, query, budget)@ - the inspector's
+--   value tree (SPEC 5.7): the query is a step count and a
+--   value address in one text ("14 S 0 tail"), because the
+--   callback interface takes at most three arguments (ADR
+--   0012, the value-tree amendment); the text of a success
+--   is the tree in its line form, and of a failure the error
+--   line for a place that does not resolve.
 -- * @checkProgram(source)@ - a program file load (SPEC 4.3):
 --   the text of a success is the count of definitions the
 --   file holds.
@@ -47,7 +54,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Read as TextRead
 import Fc1500 (machineName)
-import Fc1500.Inspect (inspectSource, snapshotText)
+import Fc1500.Inspect (inspectSource, snapshotText, valueTreeText)
 import Fc1500.Machine (Config, defaultConfig, expandedCellBudget, expandedConfig)
 import Fc1500.Plot (expressionTree, traceExpression)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
@@ -71,9 +78,9 @@ foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
 foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
   errorResult :: JSVal -> IO JSVal
 
--- | Publish the seven operations as @globalThis.fc1500@.
-foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
-  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
+-- | Publish the eight operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, inspectValue, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, inspectValue: inspectValue, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
 
 -- | A text argument from the shell.
 fromText :: JSVal -> Text
@@ -101,6 +108,22 @@ parseSteps text =
   case TextRead.decimal text of
     Right (count, rest) | Text.null rest -> min count 1000000
     _ -> 0
+
+-- | A value-tree query from the shell: a step count and a
+-- value address in one text (ADR 0012, the value-tree
+-- amendment). The count is a decimal, then one space, then
+-- the address, which may itself contain spaces; anything
+-- else is not a query. The count is bounded as in
+-- 'parseSteps'.
+parseQuery :: Text -> Maybe (Int, Text)
+parseQuery text =
+  case TextRead.decimal text of
+    Right (count, rest) ->
+      case Text.stripPrefix " " rest of
+        Just address
+          | not (Text.null address) -> Just (min count 1000000, address)
+        _ -> Nothing
+    Left _ -> Nothing
 
 -- | The configuration a budget argument selects (SPEC 5.8):
 -- the expanded cell budget answers with the expansion
@@ -153,6 +176,18 @@ main = do
                 (parseSteps (fromText steps))
             )
         )
+  inspectVal <-
+    syncCallback3' $ \source query budget ->
+      respond
+        ( case parseQuery (fromText query) of
+            Nothing -> Left "ERROR: NO SUCH VALUE"
+            Just (count, address) ->
+              valueTreeText
+                (budgetConfig (fromText budget))
+                (fromText source)
+                count
+                address
+        )
   checkProg <-
     syncCallback1' $ \source ->
       respond (fmap (Text.pack . show) (checkProgram (fromText source)))
@@ -174,6 +209,7 @@ main = do
     (callbackValue checkDef)
     (callbackValue checkNm)
     (callbackValue inspect)
+    (callbackValue inspectVal)
     (callbackValue checkProg)
     (callbackValue plotTree)
     (callbackValue plotTrace)
