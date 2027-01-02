@@ -322,11 +322,11 @@ compileBinary ctx op left right = case op of
   Lang.And -> do
     leftCode <- compileExpr ctx left
     rightCode <- compileExpr ctx right
-    pure (leftCode ++ rightCode ++ [Sel [Join] (dropWith False ++ [Join])])
+    pure (leftCode ++ rightCode ++ [Sel checkedLeft (checkedConstant False)])
   Lang.Or -> do
     leftCode <- compileExpr ctx left
     rightCode <- compileExpr ctx right
-    pure (leftCode ++ rightCode ++ [Sel (dropWith True ++ [Join]) [Join]])
+    pure (leftCode ++ rightCode ++ [Sel (checkedConstant True) checkedLeft])
   where
     arith instruction = do
       leftCode <- compileExpr ctx left
@@ -338,15 +338,19 @@ compileBinary ctx op left right = case op of
         ( code
             ++ [Sel [Ldc (VBool False), Join] [Ldc (VBool True), Join]]
         )
-    -- SEL has popped the right operand; the left operand
-    -- is still on the stack below. Applying a constant
-    -- closure to it drops it and pushes the constant:
-    -- the eager combination of SPEC 3.5, where both
-    -- operands are always evaluated and IF is the only
-    -- selective form, is a matter of value selection here,
-    -- both operands having already been evaluated.
-    dropWith value =
-      [Ldf [Ldc (VBool value), Rtn], Ap]
+    -- Both operands are evaluated before the SEL: AND and
+    -- OR are eager (SPEC 3.5), and IF is the only selective
+    -- form. The SEL checks the right operand; the left
+    -- operand is still on the stack below it, and each
+    -- branch checks it with a SEL of its own, so a
+    -- non-boolean operand faults on either side (SPEC 3.5).
+    -- checkedLeft yields the left operand itself, checked;
+    -- checkedConstant yields the constant, the left operand
+    -- still checked on the way.
+    checkedLeft =
+      [Sel [Ldc (VBool True), Join] [Ldc (VBool False), Join], Join]
+    checkedConstant value =
+      [Sel [Ldc (VBool value), Join] [Ldc (VBool value), Join], Join]
 
 -- Reachability and cycles
 
