@@ -93,6 +93,12 @@ export const loadStepOut = (currentBudget: () => string): InspectFunction => {
   return (source, steps) => call(bridge?.stepOut, source, steps, currentBudget());
 };
 
+/** The runWatch call the page booted with: the inspector's call shape - the query packs the step count and the watch text - answered by the snapshot where the watch stops the run, or by the watch's refusal line. */
+export const loadRunWatch = (currentBudget: () => string): InspectFunction => {
+  const bridge = globalThis.fc1500;
+  return (source, query) => call(bridge?.runWatch, source, query, currentBudget());
+};
+
 /** The console's evaluation call (SPEC 5.7): one expression, answered by its run in compound form or by the device's error line. The definitions and the budget are read at each call, from the device session as it stands. */
 export type ConsoleRunFunction = (expression: string) => CoreResult;
 

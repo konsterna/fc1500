@@ -7,6 +7,7 @@
 -- failure is a named error value.
 module Fc1500.Asm
   ( assemble,
+    assembleBlocks,
     disassemble,
     programBlocks,
     AsmError (..),
@@ -91,6 +92,22 @@ assemble :: Text -> Either AsmError Code
 assemble text = do
   (mainRaw, blocks) <- parseBlocks text
   resolveProgram mainRaw blocks
+
+-- | Assemble a program keeping its blocks apart: the main
+-- block first, under the name "main", then every labeled
+-- block under its source label, each resolved against the
+-- whole program. This is the provenance the inspector's
+-- application watches name (SPEC 5.7): a closure's code is
+-- one of these blocks' code.
+assembleBlocks :: Text -> Either AsmError [(Text, Code)]
+assembleBlocks text = do
+  (mainRaw, blocks) <- parseBlocks text
+  main <- resolveProgram mainRaw blocks
+  labeled <-
+    traverse
+      (\(label, raw) -> (label,) <$> resolveProgram raw blocks)
+      (Map.toAscList blocks)
+  pure (("main", main) : labeled)
 
 -- Parsing: lines into blocks of raw instructions.
 

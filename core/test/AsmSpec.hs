@@ -8,10 +8,12 @@ module AsmSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Data.Maybe (listToMaybe)
 import Fc1500.Asm
   ( AsmError (..),
     DisasmError (..),
     assemble,
+    assembleBlocks,
     disassemble,
   )
 import Fc1500.Machine (Outcome (..), defaultConfig, runMachine)
@@ -47,6 +49,23 @@ haltedText text =
 
 spec :: Spec
 spec = do
+  describe "assembleBlocks" $ do
+    it "names the main block and every labeled block, with the main block's code first" $ do
+      let source =
+            "LDF body\n\
+            \STOP\n\
+            \\n\
+            \body:\n\
+            \  LDC 1\n\
+            \  RTN\n"
+      fmap (map fst) (assembleBlocks source)
+        `shouldBe` Right ["main", "body"]
+      fmap listToMaybe (assembleBlocks source)
+        `shouldBe` fmap (Just . ("main",)) (assemble source)
+    it "reports the same errors as assemble" $ do
+      assembleBlocks "LDF nowhere\nSTOP\n"
+        `shouldBe` Left (UndefinedLabel 1 "nowhere")
+
   describe "assembling the SPEC 2.7 examples" $ do
     it "runs the arithmetic example" $ do
       haltedText "LDC 40\nLDC 2\nADD\nSTOP\n" `shouldBe` VInt 42

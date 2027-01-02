@@ -404,6 +404,36 @@ try {
   await waitForInspectorStatus('Steps 0');
   console.log('inspector scenario: step over, step out and the listing OK');
 
+  // Watches and rewind (#102, SPEC 5.7): an application
+  // watch on fact with argument 0 stops at step 53 with
+  // the application at the head of the control; a value
+  // watch on the stack top stops where 120 first stands
+  // there, step 74; step back and the scrub bar revisit
+  // the states the forward run passed through.
+  await page.locator('#inspector-watch').fill('fact 0');
+  await page.locator('#inspector-watch').dispatchEvent('change');
+  await page.locator('#inspector-watch-run').click();
+  await waitForInspectorStatus('Steps 53');
+  const controlAtWatch = await page.locator('#inspector-c').textContent();
+  if (controlAtWatch === null || !controlAtWatch.startsWith('AP')) {
+    throw new Error(
+      `the application watch should stop with the AP at the head, got ${JSON.stringify(controlAtWatch)}`,
+    );
+  }
+  await page.locator('#inspector-back').click();
+  await waitForInspectorStatus('Steps 52');
+  await page.locator('#inspector-watch').fill('S 0 120');
+  await page.locator('#inspector-watch').dispatchEvent('change');
+  await page.locator('#inspector-watch-run').click();
+  await waitForInspectorStatus('Steps 74');
+  await page.locator('#inspector-scrub').fill('0');
+  await waitForInspectorStatus('Steps 0');
+  await page.locator('#inspector-scrub').fill('20');
+  await waitForInspectorStatus('Steps 20');
+  await page.locator('#inspector-reset').click();
+  await waitForInspectorStatus('Steps 0');
+  console.log('inspector scenario: watches and rewind OK');
+
   // Program files (#25, SPEC section 4): the definitions on
   // the device (FACT, with F1 assigned to it) save to a file
   // whose text is the definitions themselves; a different

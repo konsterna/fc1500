@@ -29,6 +29,8 @@ import Fc1500.Inspect
     stepOutSource,
     stepOverSource,
     valueTreeText,
+    watchRunQuery,
+    watchRunSource,
   )
 import Fc1500.Machine (Config (..), Fault (..), defaultConfig)
 import Fc1500.Vector
@@ -393,6 +395,45 @@ spec = do
               Text.isPrefixOf "STATUS halted\n" text
                 && Text.isInfixOf "\nPROGRAM\n" text
           )
+
+  describe "watchRunSource" $ do
+    it "stops before the first application of the watched block" $ do
+      let landed = watchRunSource defaultConfig factorialProgram 0 "fact"
+      fmap snapshotSteps landed `shouldBe` Right 3
+      fmap snapshotStatus landed `shouldBe` Right SnapshotRunning
+      fmap (take 1 . snapshotControl) landed `shouldBe` Right ["RAP"]
+    it "narrows an application watch by the argument" $ do
+      let landed = watchRunSource defaultConfig factorialProgram 0 "fact 0"
+      fmap snapshotSteps landed `shouldBe` Right 53
+      fmap (take 1 . snapshotControl) landed `shouldBe` Right ["AP"]
+      fmap (take 2 . snapshotStack) landed `shouldBe` Right ["<CLOSURE>", "0"]
+    it "runs a watch from the state it is given" $ do
+      fmap snapshotSteps (watchRunSource defaultConfig factorialProgram 14 "fact 0")
+        `shouldBe` Right 53
+    it "stops a value watch where the place first holds the value" $ do
+      let onStack = watchRunSource defaultConfig factorialProgram 0 "S 0 120"
+      fmap snapshotSteps onStack `shouldBe` Right 74
+      fmap snapshotStatus onStack `shouldBe` Right SnapshotRunning
+      let inEnv = watchRunSource defaultConfig factorialProgram 0 "E 0 0"
+      fmap snapshotSteps inEnv `shouldBe` Right 54
+    it "runs to the end when the watched value never appears" $ do
+      let landed = watchRunSource defaultConfig factorialProgram 0 "S 0 (1 2)"
+      fmap snapshotSteps landed `shouldBe` Right 77
+      fmap snapshotStatus landed `shouldBe` Right (SnapshotHalted "120")
+    it "refuses watches that name nothing or do not parse" $ do
+      watchRunSource defaultConfig factorialProgram 0 "nosuch"
+        `shouldBe` Left "ERROR: NO SUCH BLOCK nosuch"
+      watchRunSource defaultConfig factorialProgram 0 "fact (1 2"
+        `shouldBe` Left "ERROR: BAD VALUE"
+      watchRunSource defaultConfig factorialProgram 0 ""
+        `shouldBe` Left "ERROR: BAD WATCH"
+      watchRunSource defaultConfig factorialProgram 0 "S x 1"
+        `shouldBe` Left "ERROR: BAD WATCH"
+    it "reads the packed query form the bridge passes" $ do
+      fmap snapshotSteps (watchRunQuery defaultConfig factorialProgram "0 fact 0")
+        `shouldBe` Right 53
+      watchRunQuery defaultConfig factorialProgram "x fact"
+        `shouldBe` Left "ERROR: BAD WATCH"
 
   describe "agreement with the conformance vectors" $ do
     it "reaches every vector's expected outcome by stepping" $ do

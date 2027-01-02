@@ -34,6 +34,7 @@ import {
   loadInspectValue,
   loadPlotTrace,
   loadPlotTree,
+  loadRunWatch,
   loadStepOut,
   loadStepOver,
 } from './core';
@@ -55,9 +56,13 @@ import {
   refresh,
   resetInspector,
   runTick,
+  runToWatch,
+  scrubTo,
   selectFrame,
   setSource,
+  setWatch,
   startRun,
+  stepBack,
   stepOnce,
   stepOut,
   stepOver,
@@ -525,6 +530,7 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   const disassemble = loadDisassemble();
   const overCall = loadStepOver(currentBudget);
   const outCall = loadStepOut(currentBudget);
+  const watchCall = loadRunWatch(currentBudget);
   const holder: { state: InspectorState } = {
     state: refresh(createInspector(DEFAULT_SOURCE), inspect),
   };
@@ -552,10 +558,41 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   const stepButton = makeButton('inspector-step', 'Step');
   const overButton = makeButton('inspector-over', 'Step over');
   const outButton = makeButton('inspector-out', 'Step out');
+  const backButton = makeButton('inspector-back', 'Step back');
   const runButton = makeButton('inspector-run', 'Run');
   const pauseButton = makeButton('inspector-pause', 'Pause');
   const resetButton = makeButton('inspector-reset', 'Reset');
-  controls.append(stepButton, overButton, outButton, runButton, pauseButton, resetButton);
+  controls.append(
+    stepButton,
+    overButton,
+    outButton,
+    backButton,
+    runButton,
+    pauseButton,
+    resetButton,
+  );
+  // The watch row and the scrub bar (SPEC 5.7): a watch
+  // text - a block name with an optional argument, or a
+  // place and a value - with its run button, and the bar
+  // that scrubs to any step the run has reached.
+  const watchRow = document.createElement('div');
+  watchRow.classList.add('inspector-watch');
+  const watchInput = document.createElement('input');
+  watchInput.setAttribute('id', 'inspector-watch');
+  watchInput.setAttribute('type', 'text');
+  watchInput.setAttribute('aria-label', 'Watch');
+  watchInput.setAttribute('placeholder', 'fact 0  ·  S 0 120  ·  E 0 0');
+  const watchButton = makeButton('inspector-watch-run', 'Run to watch');
+  watchRow.append(watchInput, watchButton);
+  const scrub = document.createElement('input');
+  scrub.setAttribute('id', 'inspector-scrub');
+  scrub.setAttribute('type', 'range');
+  scrub.setAttribute('min', '0');
+  scrub.setAttribute('max', '0');
+  scrub.setAttribute('step', '1');
+  scrub.setAttribute('value', '0');
+  scrub.setAttribute('aria-label', 'Scrub to a step');
+  scrub.classList.add('inspector-scrub');
   const status = document.createElement('p');
   status.setAttribute('id', 'inspector-status');
   const registers = document.createElement('div');
@@ -609,7 +646,7 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   listingBox.setAttribute('id', 'inspector-listing');
   listingBox.classList.add('inspector-listing');
   listingWrap.append(listingCaption, listingBox);
-  section.append(heading, source, controls, status, registers, listingWrap);
+  section.append(heading, source, controls, watchRow, status, scrub, registers, listingWrap);
   root.append(section);
 
   // One listing line: its text, and for an instruction line
@@ -740,6 +777,10 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
       });
     }
     fillValueBox(frameDetailBox, detailRows, detailRows.length === 0);
+    scrub.setAttribute('max', String(state.furthest));
+    if (document.activeElement !== scrub) {
+      scrub.value = String(state.steps);
+    }
     const at = state.snapshot?.at ?? null;
     const listingEls = listingLines.map((line) => {
       const el = document.createElement('div');
@@ -774,6 +815,18 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   outButton.addEventListener('click', () => {
     apply(stepOut(holder.state, outCall));
   });
+  backButton.addEventListener('click', () => {
+    apply(stepBack(holder.state, inspect));
+  });
+  watchButton.addEventListener('click', () => {
+    apply(runToWatch(holder.state, watchCall));
+  });
+  watchInput.addEventListener('change', () => {
+    holder.state = setWatch(holder.state, watchInput.value);
+  });
+  scrub.addEventListener('input', () => {
+    apply(scrubTo(holder.state, inspect, Number(scrub.value)));
+  });
   runButton.addEventListener('click', () => {
     apply(startRun(holder.state));
     if (holder.state.running && timer === undefined) {
@@ -790,7 +843,7 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   });
   source.addEventListener('change', () => {
     updateListing(source.value);
-    apply(setSource(source.value, inspect));
+    apply(setWatch(setSource(source.value, inspect), watchInput.value));
   });
   render();
 };

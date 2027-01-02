@@ -111,6 +111,8 @@ export type InspectorState = {
   readonly selectedFrame: number;
   readonly expanded: readonly string[];
   readonly valueNodes: Readonly<Record<string, ValueNode>>;
+  readonly furthest: number;
+  readonly watch: string;
 };
 
 /** A fresh panel over a program: nothing asked, nothing shown yet. */
@@ -123,6 +125,8 @@ export const createInspector = (source: string): InspectorState => ({
   selectedFrame: 0,
   expanded: [],
   valueNodes: {},
+  furthest: 0,
+  watch: '',
 });
 
 /** A non-negative decimal count, or null: read structurally, digit by digit. */
@@ -352,6 +356,7 @@ export const refresh = (state: InspectorState, inspect: InspectFunction): Inspec
     selectedFrame: clampSelection(state.selectedFrame, snapshot),
     expanded: [],
     valueNodes: {},
+    furthest: Math.max(state.furthest, snapshot.steps),
   };
 };
 
@@ -395,6 +400,7 @@ const settle = (state: InspectorState, result: ReturnType<InspectFunction>): Ins
     selectedFrame: clampSelection(state.selectedFrame, snapshot),
     expanded: [],
     valueNodes: {},
+    furthest: Math.max(state.furthest, snapshot.steps),
   };
 };
 
@@ -405,6 +411,49 @@ export const stepOver = (state: InspectorState, step: InspectFunction): Inspecto
 /** Step out of the current call (SPEC 5.7): the core replays to the panel's step count and runs to the current call's return. */
 export const stepOut = (state: InspectorState, step: InspectFunction): InspectorState =>
   settle(state, step(state.source, String(state.steps)));
+
+/**
+ * Step back one step (SPEC 5.7): the same replay, one step
+ * earlier - the state shown is the very state the forward
+ * run passed through at that step. At step 0 the panel
+ * stays where it is.
+ */
+export const stepBack = (state: InspectorState, inspect: InspectFunction): InspectorState =>
+  refresh({ ...state, steps: Math.max(0, state.steps - 1), running: false }, inspect);
+
+/** Scrub to a step (SPEC 5.7): any step up to the furthest the run has reached, clamped to the panel's bounds. */
+export const scrubTo = (
+  state: InspectorState,
+  inspect: InspectFunction,
+  steps: number,
+): InspectorState =>
+  refresh(
+    { ...state, steps: Math.min(Math.max(0, steps), STEP_CAP), running: false },
+    inspect,
+  );
+
+/** Record the watch text the panel's field holds, as typed: the core reads it when the watch runs. */
+export const setWatch = (state: InspectorState, watch: string): InspectorState => ({
+  ...state,
+  watch,
+});
+
+/**
+ * Run to the watch (SPEC 5.7): the core replays to the
+ * panel's step count and runs until the watch stops it,
+ * answering with the snapshot there, which the panel
+ * settles on - or with the watch's refusal line. Without a
+ * watch text the panel does nothing.
+ */
+export const runToWatch = (
+  state: InspectorState,
+  runWatchFn: InspectFunction,
+): InspectorState => {
+  if (state.watch.trim() === '') {
+    return state;
+  }
+  return settle(state, runWatchFn(state.source, `${String(state.steps)} ${state.watch}`));
+};
 
 /** Select a dump frame to inspect: the index clamps to the frames the current snapshot holds. */
 export const selectFrame = (state: InspectorState, index: number): InspectorState => ({
@@ -626,7 +675,8 @@ export const pause = (state: InspectorState): InspectorState => ({ ...state, run
 export const resetInspector = (
   state: InspectorState,
   inspect: InspectFunction,
-): InspectorState => refresh({ ...state, steps: 0, running: false }, inspect);
+): InspectorState =>
+  refresh({ ...state, steps: 0, running: false, furthest: 0 }, inspect);
 
 /** A new program text: a fresh panel over it, loaded at once. */
 export const setSource = (source: string, inspect: InspectFunction): InspectorState =>

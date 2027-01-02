@@ -10,6 +10,7 @@ module Fc1500.Vector
     VectorError (..),
     CheckFailure (..),
     parseVector,
+    parseValueText,
     checkVector,
     faultConstructor,
   )
@@ -315,6 +316,15 @@ parseExpect field =
                 Nothing
                   | value == "fault" -> Left (MalformedExpect line value)
                   | otherwise -> Left (MalformedExpect line value)
+
+-- | Parse one value in the notation of SPEC 6.2, for
+-- readers that need a value on its own (the inspector's
+-- watches, SPEC 5.7): the whole text must be the value.
+parseValueText :: Text -> Maybe ReadValue
+parseValueText text =
+  case parseValueNotation 0 text of
+    Right value -> Just value
+    Left _ -> Nothing
 
 -- | Parse a non-negative integer written in digits.
 parseNonNegative :: Text -> Maybe Int
