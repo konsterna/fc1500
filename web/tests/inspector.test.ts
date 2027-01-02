@@ -11,9 +11,13 @@ import {
   refresh,
   resetInspector,
   runTick,
+  runToWatch,
+  scrubTo,
   selectFrame,
   setSource,
+  setWatch,
   startRun,
+  stepBack,
   stepOnce,
   stepOut,
   stepOver,
@@ -266,6 +270,63 @@ describe('call-wise steps', () => {
     const landed = stepOver(at3, fakeOut);
     expect(landed.snapshot).toBeNull();
     expect(landed.error).toBe('ERROR: CORE FAULT');
+  });
+});
+
+describe('rewind and watches', () => {
+  const watchText =
+    'STATUS running\nSTEPS 53\nCELLS 8\nS <CLOSURE>\nS 0\nC AP\nC MUL\nC JOIN\n';
+  const fakeWatch: InspectFunction = (_source, query) =>
+    query === '0 fact 0'
+      ? { ok: true, text: watchText }
+      : { ok: false, text: 'ERROR: NO SUCH BLOCK nosuch' };
+
+  it('tracks the furthest step a run has reached', () => {
+    const atHalt = refresh({ ...createInspector('x\n'), steps: 77 }, fakeInspect());
+    expect(atHalt.furthest).toBe(77);
+    const back = stepBack(atHalt, fakeInspect());
+    expect(back.steps).toBe(76);
+    expect(back.furthest).toBe(77);
+  });
+
+  it('steps back to the very state the forward run passed through', () => {
+    const at14 = refresh({ ...createInspector('x\n'), steps: 14 }, fakeInspect());
+    const back = stepBack(at14, fakeInspect());
+    const at13 = refresh({ ...createInspector('x\n'), steps: 13 }, fakeInspect());
+    expect(back.steps).toBe(13);
+    expect(back.snapshot).toEqual(at13.snapshot);
+    const at0 = refresh(createInspector('x\n'), fakeInspect());
+    expect(stepBack(at0, fakeInspect()).steps).toBe(0);
+  });
+
+  it('scrubs to any reached step, clamped to the run’s bounds', () => {
+    const state = createInspector('x\n');
+    const scrubbed = scrubTo(state, fakeInspect(), 14);
+    expect(scrubbed.steps).toBe(14);
+    expect(scrubbed.snapshot?.steps).toBe(14);
+    expect(scrubTo(state, fakeInspect(), -3).steps).toBe(0);
+  });
+
+  it('runs to a watch and settles where it stops', () => {
+    const watching = setWatch(createInspector('x\n'), 'fact 0');
+    expect(watching.watch).toBe('fact 0');
+    const landed = runToWatch(watching, fakeWatch);
+    expect(landed.steps).toBe(53);
+    expect(landed.snapshot?.control).toEqual(['AP', 'MUL', 'JOIN']);
+    expect(landed.furthest).toBe(53);
+    expect(landed.running).toBe(false);
+  });
+
+  it('shows a watch’s refusal as the panel’s error', () => {
+    const watching = setWatch(createInspector('x\n'), 'nosuch');
+    const landed = runToWatch(watching, fakeWatch);
+    expect(landed.snapshot).toBeNull();
+    expect(landed.error).toBe('ERROR: NO SUCH BLOCK nosuch');
+  });
+
+  it('does nothing without a watch', () => {
+    const state = createInspector('x\n');
+    expect(runToWatch(state, fakeWatch)).toBe(state);
   });
 });
 

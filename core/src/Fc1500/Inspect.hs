@@ -22,6 +22,8 @@ module Fc1500.Inspect
     stepOutSource,
     stepOverSource,
     valueTreeText,
+    watchRunQuery,
+    watchRunSource,
   )
 where
 
@@ -30,7 +32,7 @@ import Data.Char (digitToInt, isDigit)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Fc1500.Asm (assemble, disassemble, programBlocks)
+import Fc1500.Asm (assemble, assembleBlocks, disassemble, programBlocks)
 import Fc1500.Compile (compileExpression)
 import Fc1500.Display
   ( displayAsmError,
@@ -42,7 +44,8 @@ import Fc1500.Display
   )
 import Fc1500.Parse (parseExpression)
 import Fc1500.Session (buildDictionary)
-import Fc1500.Heap (Cell (..), Heap, fetchCell, heapSize, readBack)
+import Fc1500.Vector (parseValueText)
+import Fc1500.Heap (Cell (..), Heap, ReadValue, fetchCell, heapSize, readBack)
 import Fc1500.Machine
   ( Config,
     DumpFrame (..),
@@ -51,6 +54,7 @@ import Fc1500.Machine
     Outcome (..),
     StepResult (..),
     initialState,
+    lookupEnv,
     runMachine,
     step,
   )
@@ -297,6 +301,147 @@ runUntil config budget done state
         Right (Continue next)
           | done next -> (next, SnapshotRunning)
           | otherwise -> runUntil config (budget - 1) done next
+
+-- | A place a value watch names (SPEC 5.7): the stack at
+-- a depth, counting the top as 0, or the environment at a
+-- de Bruijn index.
+data WatchPlace
+  = WatchStack Int
+  | WatchEnv Int
+  deriving (Eq, Show)
+
+-- | A watch (SPEC 5.7): an application watch names a block
+-- of the program and optionally the argument value that
+-- narrows it; a value watch names a place and the value it
+-- must hold. Values are in readback form, compared as the
+-- notation of SPEC 6.2 reads them.
+data Watch
+  = ApplicationWatch Text (Maybe ReadValue)
+  | ValueWatch WatchPlace ReadValue
+  deriving (Eq, Show)
+
+-- | Parse a watch text against a program's blocks, named
+-- as the assembler keeps them. The forms are the panel's:
+-- a block name, optionally followed by the argument value;
+-- or a place - S n or E n - followed by the value. A
+-- refusal is a display line: the shape is malformed, the
+-- block is not the program's, or the value does not parse.
+parseWatch :: [(Text, Code)] -> Text -> Either Text Watch
+parseWatch blocks text =
+  case Text.words (Text.strip text) of
+    [] -> Left "ERROR: BAD WATCH"
+    ("S" : rest) -> placeWatch WatchStack rest
+    ("E" : rest) -> placeWatch WatchEnv rest
+    (name : rest) ->
+      case lookup name blocks of
+        Nothing -> Left ("ERROR: NO SUCH BLOCK " <> name)
+        Just _ ->
+          case rest of
+            [] -> Right (ApplicationWatch name Nothing)
+            _ -> argumentWatch name (Text.unwords rest)
+  where
+    placeWatch place rest =
+      case rest of
+        (indexText : valueParts@(_ : _)) ->
+          case parseIndex indexText of
+            Nothing -> Left "ERROR: BAD WATCH"
+            Just index ->
+              case parseValueText (Text.unwords valueParts) of
+                Nothing -> Left "ERROR: BAD VALUE"
+                Just value -> Right (ValueWatch (place index) value)
+        _ -> Left "ERROR: BAD WATCH"
+    argumentWatch name valueText =
+      case parseValueText valueText of
+        Nothing -> Left "ERROR: BAD VALUE"
+        Just value -> Right (ApplicationWatch name (Just value))
+
+-- | Run a program under a watch (SPEC 5.7): replay to the
+-- given step count, then step until the watch stops the
+-- run, the run ends, or the ceiling of the call-wise steps
+-- is reached, and answer with the snapshot there. A state
+-- the replay already ended is answered as it stands.
+watchRunSource :: Config -> Text -> Int -> Text -> Either Text Snapshot
+watchRunSource config source steps watchText = do
+  code <- first displayAsmError (assemble source)
+  blocks <- first displayAsmError (assembleBlocks source)
+  watch <- parseWatch blocks watchText
+  let (state, status) = advance config code steps
+  pure $
+    finishSnapshot (blocksOf code) $
+      case status of
+        SnapshotRunning -> runWatch config watch blocks state
+        _ -> (state, status)
+
+-- | A watch run as the bridge asks for it: the query text
+-- packs the step count and the watch text ("<steps>
+-- <watch>"), split once here; a count that does not parse
+-- is refused like a malformed watch.
+watchRunQuery :: Config -> Text -> Text -> Either Text Snapshot
+watchRunQuery config source query =
+  case Text.break (== ' ') query of
+    (stepsText, rest) ->
+      case parseIndex stepsText of
+        Nothing -> Left "ERROR: BAD WATCH"
+        Just steps -> watchRunSource config source steps (Text.strip rest)
+
+-- | Step a state until a watch stops it, the run ends, or
+-- the budget runs out: the state the movement answers
+-- with, and its status.
+runWatch ::
+  Config -> Watch -> [(Text, Code)] -> MachineState -> (MachineState, SnapshotStatus)
+runWatch config watch blocks = go stepCeiling
+  where
+    go budget state
+      | watchHit watch blocks state = (state, SnapshotRunning)
+      | budget <= 0 = (state, SnapshotRunning)
+      | otherwise =
+          case step config state of
+            Left fault ->
+              (state, SnapshotFaulted fault (displayFault fault))
+            Right (Halt final value) ->
+              (final, SnapshotHalted (displayValue (stateHeap final) value))
+            Right (Continue next) -> go (budget - 1) next
+
+-- | Whether a state is where a watch stops (SPEC 5.7):
+-- for an application watch, the head instruction is an AP
+-- or a RAP applying the watched block's closure, with the
+-- argument matching when the watch names one; for a value
+-- watch, the named place holds the value.
+watchHit :: Watch -> [(Text, Code)] -> MachineState -> Bool
+watchHit watch blocks state =
+  case watch of
+    ApplicationWatch label expected ->
+      case stateControl state of
+        (Ap : _) -> applies
+        (Rap : _) -> applies
+        _ -> False
+      where
+        applies =
+          case stateStack state of
+            (VClosure addr : rest) ->
+              case fetchCell addr (stateHeap state) of
+                Just (ClosureCell code _) ->
+                  lookup label blocks == Just code && argumentMatches rest
+                _ -> False
+            _ -> False
+        argumentMatches rest =
+          case expected of
+            Nothing -> True
+            Just wanted ->
+              case rest of
+                (arg : _) -> readBack (stateHeap state) arg == wanted
+                [] -> False
+    ValueWatch place wanted ->
+      placeValue place state == Just wanted
+
+-- | The value a watch place names in a state, read back,
+-- if the place has one.
+placeValue :: WatchPlace -> MachineState -> Maybe ReadValue
+placeValue place state =
+  fmap (readBack (stateHeap state)) $
+    case place of
+      WatchStack depth -> atIndex (stateStack state) depth
+      WatchEnv index -> lookupEnv (stateHeap state) index (stateEnv state)
 
 -- | The call frames a state's dump holds: AP and RAP save
 -- one each, RTN restores one, and SEL's branch frames do

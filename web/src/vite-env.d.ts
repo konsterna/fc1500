@@ -2,7 +2,7 @@
 
 /**
  * The bridge the shell's Haskell half registers before the
- * module loads (shell/app/Main.hs): twelve synchronous
+ * module loads (shell/app/Main.hs): thirteen synchronous
  * functions returning a result object, validated in core.ts
  * before use. Absent when the page is served without the
  * compiled core.
@@ -19,6 +19,7 @@ declare global {
         readonly stepOver?: (source: string, steps: string, budget: string) => unknown;
         readonly stepOut?: (source: string, steps: string, budget: string) => unknown;
         readonly consoleRun?: (definitions: string, expression: string, budget: string) => unknown;
+        readonly runWatch?: (source: string, query: string, budget: string) => unknown;
         readonly checkProgram?: (source: string) => unknown;
         readonly plotTree?: (expression: string) => unknown;
         readonly plotTrace?: (definitions: string, expression: string, budget: string) => unknown;

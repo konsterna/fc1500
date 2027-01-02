@@ -15,6 +15,7 @@ module Fc1500.Machine
     DumpFrame (..),
     StepResult (..),
     initialState,
+    lookupEnv,
     step,
     runMachine,
   )

@@ -3,7 +3,7 @@
 
 -- | The device shell's Haskell half: the fc1500-core library,
 -- compiled with GHC's JavaScript backend, exposed to the web
--- shell as twelve synchronous functions on @globalThis.fc1500@:
+-- shell as thirteen synchronous functions on @globalThis.fc1500@:
 --
 -- * @evaluate(definitions, expression, budget)@ - RUN mode
 --   (SPEC 5.4)
@@ -35,6 +35,12 @@
 --   compiled program's disassembly), so the result value
 --   can be expanded by replay through @inspectValue@;
 --   a failure answers with the device's error line.
+-- * @runWatch(source, query, budget)@ - a run under a watch
+--   (SPEC 5.7): the query packs the step count and the
+--   watch text ("<steps> <watch>"), as @inspectValue@'s
+--   query packs its count and address; the answer is the
+--   snapshot where the watch stops the run, in the line
+--   form of @inspect@, or the watch's refusal line.
 -- * @checkProgram(source)@ - a program file load (SPEC 4.3):
 --   the text of a success is the count of definitions the
 --   file holds.
@@ -78,6 +84,7 @@ import Fc1500.Inspect
     stepOutSource,
     stepOverSource,
     valueTreeText,
+    watchRunQuery,
   )
 import Fc1500.Machine (Config, defaultConfig, expandedCellBudget, expandedConfig)
 import Fc1500.Plot (expressionTree, traceExpression)
@@ -102,9 +109,9 @@ foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
 foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
   errorResult :: JSVal -> IO JSVal
 
--- | Publish the twelve operations as @globalThis.fc1500@.
-foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, inspectValue, disassemble, stepOver, stepOut, consoleRun, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, inspectValue: inspectValue, disassemble: disassemble, stepOver: stepOver, stepOut: stepOut, consoleRun: consoleRun, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
-  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
+-- | Publish the thirteen operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, inspectValue, disassemble, stepOver, stepOut, consoleRun, runWatch, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, inspectValue: inspectValue, disassemble: disassemble, stepOver: stepOver, stepOut: stepOut, consoleRun: consoleRun, runWatch: runWatch, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
 
 -- | A text argument from the shell.
 fromText :: JSVal -> Text
@@ -248,6 +255,17 @@ main = do
                 (fromText expression)
             )
         )
+  runWatchCb <-
+    syncCallback3' $ \source query budget ->
+      respond
+        ( fmap
+            snapshotText
+            ( watchRunQuery
+                (budgetConfig (fromText budget))
+                (fromText source)
+                (fromText query)
+            )
+        )
   checkProg <-
     syncCallback1' $ \source ->
       respond (fmap (Text.pack . show) (checkProgram (fromText source)))
@@ -274,6 +292,7 @@ main = do
     (callbackValue stepOver)
     (callbackValue stepOut)
     (callbackValue consoleRun)
+    (callbackValue runWatchCb)
     (callbackValue checkProg)
     (callbackValue plotTree)
     (callbackValue plotTrace)

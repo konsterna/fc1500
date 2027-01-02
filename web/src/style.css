@@ -256,6 +256,27 @@ body {
   color: #6b675c;
 }
 
+.inspector-watch {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.inspector-watch input {
+  flex: 1;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #b9b4a8;
+  border-radius: 6px;
+  background: #fbfaf7;
+}
+
+.inspector-scrub {
+  width: 100%;
+  margin: 0.5rem 0 0.25rem;
+}
+
 .inspector-listing {
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;

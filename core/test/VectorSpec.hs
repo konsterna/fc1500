@@ -15,6 +15,7 @@ import Fc1500.Vector
     VectorError (..),
     checkVector,
     faultConstructor,
+    parseValueText,
     parseVector,
   )
 import Test.Hspec (Spec, describe, expectationFailure, it, shouldBe)
@@ -133,6 +134,22 @@ spec = do
 
     it "passes a fault vector" $ do
       checkParsed divZeroFaultText `shouldBe` Right Nothing
+
+  describe "parseValueText" $ do
+    it "parses the notation of SPEC 6.2" $ do
+      parseValueText "120" `shouldBe` Just (RInt 120)
+      parseValueText "-3" `shouldBe` Just (RInt (-3))
+      parseValueText "true" `shouldBe` Just (RBool True)
+      parseValueText "nil" `shouldBe` Just RNil
+      parseValueText "(1 2)"
+        `shouldBe` Just (RPair (RInt 1) (RPair (RInt 2) RNil))
+      parseValueText "(1 . 2)" `shouldBe` Just (RPair (RInt 1) (RInt 2))
+      parseValueText "\"a\\n\"" `shouldBe` Just (RText "a\n")
+    it "rejects what is not a value" $ do
+      parseValueText "" `shouldBe` Nothing
+      parseValueText "(1 2" `shouldBe` Nothing
+      parseValueText "abc" `shouldBe` Nothing
+      parseValueText "1 2" `shouldBe` Nothing
 
   describe "faultConstructor" $ do
     it "names every constructor" $ do
