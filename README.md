@@ -8,7 +8,7 @@ New to the machine? The [getting-started tutorial](docs/tutorial.md) walks throu
 
 ## Status
 
-Pre-1.0. The machine (SPEC sections 1 and 2), the FUNDAMENTAL language (SPEC section 3), the program file format (SPEC section 4) and the device shell (SPEC section 5) - the device itself in the browser, with its RUN, DEF and RESERVE modes, its inspector, its program files and library, its heap expansion module and its plotter - are implemented, with a published conformance suite and sample programs. As of 0.6.0 the six sections of the SPEC are complete and stand as the v1 candidates: the text the 1.0.0 freeze adopts is this text, amended only where a defect is found and recorded.
+Pre-1.0. The machine (SPEC sections 1 and 2), the FUNDAMENTAL language (SPEC section 3), the program file format (SPEC section 4) and the device shell (SPEC section 5) - the device itself in the browser, with its RUN, DEF and RESERVE modes, its inspector console with application and value watches and rewind, its dockable workbench panes, its program files and library, its heap expansion module and its plotter - are implemented, with a published conformance suite and sample programs. As of 0.7.0 the six sections of the SPEC are complete and stand as the v1 candidates: the text the 1.0.0 freeze adopts is this text, amended only where a defect is found and recorded.
 
 > **CAUTION:** Until 1.0.0, the FUNDAMENTAL language specification, the assembly specification and the program file format are unstable and carry no compatibility guarantee. The implementation, the language specification, the assembly specification and the file format are versioned independently under SemVer; 1.0.0 is the specification freeze.
 
