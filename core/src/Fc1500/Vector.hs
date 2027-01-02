@@ -47,6 +47,9 @@ data Vector = Vector
     -- | The sound events the run must record, in order
     -- (SPEC 1.4); absent means they are not compared.
     vectorSounds :: Maybe [SoundEvent],
+    -- | The row masks of the picture the run must be
+    -- shown (SPEC 1.4); absent means it is not compared.
+    vectorPicture :: Maybe [Integer],
     -- | The program text, verbatim.
     vectorProgram :: Text
   }
@@ -120,6 +123,10 @@ data CheckFailure
   | -- | The sound log differs: the expected events, then
     -- the recorded ones.
     WrongSounds [SoundEvent] [SoundEvent]
+  | -- | The shown picture differs: the expected row
+    -- masks, then the run's; the run's side is absent when
+    -- the run was shown no picture.
+    WrongPicture (Maybe [Integer]) (Maybe [Integer])
   deriving (Eq, Show)
 
 -- | The name of a fault's constructor.
@@ -132,6 +139,7 @@ faultConstructor fault =
     CdrOfNonPair _ -> "CdrOfNonPair"
     NotAnInteger _ _ -> "NotAnInteger"
     NotABoolean _ -> "NotABoolean"
+    NotAPicture _ -> "NotAPicture"
     DivisionByZero -> "DivisionByZero"
     EnvironmentIndexOutOfRange _ -> "EnvironmentIndexOutOfRange"
     NonLiteralConstant _ -> "NonLiteralConstant"
@@ -153,6 +161,7 @@ faultNames =
     "CdrOfNonPair",
     "NotAnInteger",
     "NotABoolean",
+    "NotAPicture",
     "DivisionByZero",
     "EnvironmentIndexOutOfRange",
     "NonLiteralConstant",
@@ -245,6 +254,7 @@ buildVector fields program = do
   cellBudget <- budgetField "cell-budget"
   clock <- integerField "clock"
   sounds <- soundsField
+  picture <- pictureField
   case expectation of
     ExpectHalt _ ->
       case steps of
@@ -267,6 +277,7 @@ buildVector fields program = do
         vectorCellBudget = fieldNumber cellBudget,
         vectorClock = fieldNumber clock,
         vectorSounds = sounds,
+        vectorPicture = picture,
         vectorProgram = program
       }
   where
@@ -278,7 +289,8 @@ buildVector fields program = do
         "step-budget",
         "cell-budget",
         "clock",
-        "sounds"
+        "sounds",
+        "picture"
       ]
     checkKeys _ [] = Right ()
     checkKeys seen (field : rest)
@@ -320,6 +332,19 @@ buildVector fields program = do
                 ( MalformedField
                     (fieldLine field)
                     "sounds"
+                    (fieldValue field)
+                )
+    pictureField =
+      case lookupField "picture" fields of
+        Nothing -> Right Nothing
+        Just field ->
+          case parsePicture (fieldValue field) of
+            Just rows -> Right (Just rows)
+            Nothing ->
+              Left
+                ( MalformedField
+                    (fieldLine field)
+                    "picture"
                     (fieldValue field)
                 )
     fieldNumber = fmap snd
@@ -378,6 +403,15 @@ parseSigned text =
   case Text.stripPrefix "-" text of
     Just digits -> negate . toInteger <$> parseNonNegative digits
     Nothing -> toInteger <$> parseNonNegative text
+
+-- | Parse a picture field value (SPEC 6.1): exactly seven
+-- integers separated by spaces, the row masks.
+parsePicture :: Text -> Maybe [Integer]
+parsePicture text =
+  case traverse parseSigned (Text.words text) of
+    Just rows
+      | length rows == 7 -> Just rows
+    _ -> Nothing
 
 -- | Parse a non-negative integer written in digits.
 parseNonNegative :: Text -> Maybe Int
@@ -552,7 +586,7 @@ checkVector vector =
                     (vectorClock vector)
               }
        in case runMachine config code of
-            Halted value steps cells heap sounds ->
+            Halted value steps cells heap sounds picture ->
               case vectorExpect vector of
                 ExpectFault name ->
                   Just (ExpectedFaultGotHalt name (readBack heap value))
@@ -577,7 +611,16 @@ checkVector vector =
                                     Just wanted
                                       | wanted /= sounds ->
                                           Just (WrongSounds wanted sounds)
-                                    _ -> Nothing
+                                    _ ->
+                                      case vectorPicture vector of
+                                        Just wanted
+                                          | Just wanted /= picture ->
+                                              Just
+                                                ( WrongPicture
+                                                    (Just wanted)
+                                                    picture
+                                                )
+                                        _ -> Nothing
             Faulted fault ->
               case vectorExpect vector of
                 ExpectHalt _ -> Just (ExpectedHaltGotFault fault)

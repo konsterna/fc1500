@@ -84,6 +84,7 @@ spec = do
       displayFault (NotAnInteger Add (VBool True)) `shouldBe` "ERROR: NOT AN INTEGER"
       displayFault (NotABoolean (VInt 1)) `shouldBe` "ERROR: NOT A BOOLEAN"
       displayFault (AppliedNonClosure (VInt 1)) `shouldBe` "ERROR: NOT A FUNCTION"
+      displayFault (NotAPicture (VInt 5)) `shouldBe` "ERROR: NOT A PICTURE"
 
     it "renders the machine-internal faults too" $ do
       displayFault (StackUnderflow Add) `shouldBe` "ERROR: STACK UNDERFLOW"

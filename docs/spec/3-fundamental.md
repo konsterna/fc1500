@@ -21,7 +21,7 @@ There are no statements and no assignment: a LET name, once defined, always stan
 
 A program text is a sequence of characters; whitespace (spaces, tabs, carriage returns and line feeds) separates tokens and is otherwise without meaning, so a text whose lines end in a carriage return and a line feed reads exactly as the same text with line feeds alone. The word REM, appearing where a token could start, begins a comment that runs to the end of the line; comments are discarded before parsing. A definition is not a line: a definition ends where the next definition begins (with LET or DEF) or at the end of the text, and an expression may span lines.
 
-Names and keywords are case-insensitive: `fact`, `Fact` and `FACT` are one name, and the canonical form of a name is its uppercase spelling. A name is an ASCII letter followed by ASCII letters and digits. The keywords LET, DEF, IF, THEN, ELSE, AND, OR, NOT, MOD and REM are reserved and cannot be used as names; neither can the literal words TRUE, FALSE and NIL, nor the built-in names CONS, HEAD, TAIL, BEEP and TIME (3.6).
+Names and keywords are case-insensitive: `fact`, `Fact` and `FACT` are one name, and the canonical form of a name is its uppercase spelling. A name is an ASCII letter followed by ASCII letters and digits. The keywords LET, DEF, IF, THEN, ELSE, AND, OR, NOT, MOD and REM are reserved and cannot be used as names; neither can the literal words TRUE, FALSE and NIL, nor the built-in names CONS, HEAD, TAIL, BEEP, SHOW and TIME (3.6).
 
 The literals are:
 
@@ -88,8 +88,9 @@ The language's values are the machine's values (1.1): integers, booleans, texts,
 - HEAD(XS) is the first component of the pair XS (the machine's CAR). HEAD of nil, or of any value that is not a pair, is a machine fault.
 - TAIL(XS) is the second component of the pair XS (the machine's CDR), with the same fault rule.
 - BEEP(P, L) records a sound of pitch P and length L in the run's sound log (the machine's BEEP, 1.3), and evaluates to NIL. P is a frequency in hertz and L a duration in milliseconds. A pitch or length of zero or less is a rest: the event takes its length and sounds nothing (5.4). A non-integer argument is a machine fault, as for the arithmetic operations.
+- SHOW(P) records the picture P as the run's shown picture (the machine's SHOW, 1.3), and evaluates to P itself, so a shown picture can take part in the rest of the expression. P must be a picture — a proper list of exactly seven integers (1.4); any other value is a machine fault. The prelude's DOT, OVER and LIT (3.8) build and read pictures.
 
-CONS, HEAD, TAIL and BEEP are always defined, and cannot be redefined (3.7).
+CONS, HEAD, TAIL, BEEP and SHOW are always defined, and cannot be redefined (3.7).
 
 TIME is a built-in name of a different kind: not a function but a value — the run's clock reading (1.4), the seconds since midnight when the evaluation began, as an integer. The reading is the same throughout one evaluation, however often TIME is named. TIME cannot be redefined, and applying it is an error (3.7), as applying any value is.
 
@@ -118,12 +119,24 @@ DEF LENGTH(XS) = IF XS = NIL THEN 0 ELSE 1 + LENGTH(TAIL(XS))
 DEF APPEND(XS, YS) = IF XS = NIL THEN YS ELSE CONS(HEAD(XS), APPEND(TAIL(XS), YS))
 DEF REVERSE(XS) = IF XS = NIL THEN NIL ELSE APPEND(REVERSE(TAIL(XS)), CONS(HEAD(XS), NIL))
 DEF SUM(XS) = IF XS = NIL THEN 0 ELSE HEAD(XS) + SUM(TAIL(XS))
+DEF POW2(N) = IF N <= 0 THEN 1 ELSE 2 * POW2(N - 1)
+DEF ROWS(X, Y, R) = IF R = 7 THEN NIL ELSE CONS(IF R = Y THEN POW2(X) ELSE 0, ROWS(X, Y, R + 1))
+DEF DOT(X, Y) = IF (X < 0) OR (X > 155) OR (Y < 0) OR (Y > 6) THEN ROWS(0, 7, 0) ELSE ROWS(X, Y, 0)
+DEF BITOR(A, B) = IF A = 0 THEN B ELSE IF B = 0 THEN A ELSE BITOR(A / 2, B / 2) * 2 + (A MOD 2) + (B MOD 2) - (A MOD 2) * (B MOD 2)
+DEF OVER(P, Q) = IF P = NIL THEN Q ELSE CONS(BITOR(HEAD(P), HEAD(Q)), OVER(TAIL(P), TAIL(Q)))
+DEF ROWAT(P, N) = IF N = 0 THEN HEAD(P) ELSE ROWAT(TAIL(P), N - 1)
+DEF LIT(P, X, Y) = IF (X < 0) OR (X > 155) OR (Y < 0) OR (Y > 6) THEN FALSE ELSE (ROWAT(P, Y) / POW2(X)) MOD 2 = 1
+LET BLANK = CONS(0, CONS(0, CONS(0, CONS(0, CONS(0, CONS(0, CONS(0, NIL)))))))
 ```
 
 - LENGTH(XS) is the number of elements of the list XS.
 - APPEND(XS, YS) is the list of XS's elements followed by YS's elements.
 - REVERSE(XS) is the list of XS's elements in the opposite order. It is written for clarity, with APPEND doing the work once per element; a program that reverses long lists writes its own accumulating version.
 - SUM(XS) is the sum of the list of integers XS.
+- BLANK is the picture (1.4) with no dot lit.
+- DOT(X, Y) is the picture with only the dot in column X and row Y lit; a column outside 0 to 155 or a row outside 0 to 6 gives BLANK. ROWS(X, Y, R) is its working: the row masks from row R on. POW2(N) is 2 to the power N, and 1 for a power of zero or less.
+- OVER(P, Q) is the picture with a dot lit wherever P or Q lights it, row by row; BITOR(A, B) is its working, the bitwise or of two row masks.
+- LIT(P, X, Y) is whether the picture P lights the dot in column X and row Y; a column or row outside the glass is FALSE. ROWAT(P, N) is its working: the mask of row N of P.
 
 ### 3.9 Worked examples
 
@@ -137,6 +150,7 @@ DEF BALANCE(B, R, P, M) = IF M = 0 THEN B ELSE BALANCE(B + B * R / 100 - P, R, P
 ```
 
 - FACT(5) evaluates to 120.
+- OVER(DOT(0, 0), DOT(1, 1)) evaluates to (1 2 0 0 0 0 0), the picture with the first two diagonal dots lit, by the prelude's picture definitions (3.8).
 - GCD(48, 36) evaluates to 12.
 - FIB(10) evaluates to 55.
 - BALANCE is a loan repaid in equal payments: B is the balance, R the interest charged per period in percent, P the payment per period, and M the number of periods remaining. Interest is integer arithmetic, so each period's interest is B * R / 100 with the division rounding down. BALANCE(10000, 1, 1000, 3) evaluates to 7272, through balances of 9100 and 8191; the last period's interest is 8191 * 1 / 100 = 81.

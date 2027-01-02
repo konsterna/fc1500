@@ -8,7 +8,7 @@ module SessionSpec (spec) where
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Fc1500.Machine (Config (..), SoundEvent (..), defaultConfig, expandedConfig)
-import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression, evaluateRun)
+import Fc1500.Session (RunResult (..), checkDefinition, checkName, checkProgram, evaluateExpression, evaluateRun)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 isTextError :: Either Text a -> Bool
@@ -170,11 +170,11 @@ spec = do
   describe "BEEP" $ do
     it "evaluates to NIL and records the event" $ do
       evaluateRun defaultConfig "" "BEEP(440, 250)"
-        `shouldBe` Right ("NIL", [SoundEvent 440 250])
+        `shouldBe` Right (RunResult "NIL" [SoundEvent 440 250] Nothing)
 
     it "records events in order across a compound expression" $ do
       evaluateRun defaultConfig "" "BEEP(440, 250) = BEEP(880, 500)"
-        `shouldBe` Right ("TRUE", [SoundEvent 440 250, SoundEvent 880 500])
+        `shouldBe` Right (RunResult "TRUE" [SoundEvent 440 250, SoundEvent 880 500] Nothing)
 
     it "reports a non-integer argument as the machine fault" $ do
       evaluateExpression defaultConfig "" "BEEP(TRUE, 250)"
@@ -188,3 +188,34 @@ spec = do
       checkDefinition "DEF BEEP(X) = X" `shouldBe` Left "ERROR: BUILT-IN NAME BEEP"
       evaluateExpression defaultConfig "" "BEEP"
         `shouldBe` Left "ERROR: BEEP IS A FUNCTION"
+
+  describe "SHOW and the prelude's pictures" $ do
+    it "shows a picture built by DOT and reports it in the run" $ do
+      evaluateRun defaultConfig "" "SHOW(DOT(3, 2))"
+        `shouldBe` Right (RunResult "(0 0 8 0 0 0 0)" [] (Just [0, 0, 8, 0, 0, 0, 0]))
+
+    it "evaluates to its argument" $ do
+      evaluateExpression defaultConfig "" "LENGTH(SHOW(DOT(0, 0)))"
+        `shouldBe` Right "7"
+
+    it "overlays pictures with OVER" $ do
+      evaluateExpression defaultConfig "" "OVER(DOT(0, 0), DOT(1, 1))"
+        `shouldBe` Right "(1 2 0 0 0 0 0)"
+
+    it "reads dots back with LIT, and the outside of the glass is unlit" $ do
+      evaluateExpression defaultConfig "" "LIT(DOT(3, 2), 3, 2)" `shouldBe` Right "TRUE"
+      evaluateExpression defaultConfig "" "LIT(DOT(3, 2), 4, 2)" `shouldBe` Right "FALSE"
+      evaluateExpression defaultConfig "" "LIT(DOT(3, 2), 200, 2)" `shouldBe` Right "FALSE"
+
+    it "clips a DOT outside the glass to BLANK" $ do
+      evaluateExpression defaultConfig "" "DOT(200, 0) = BLANK" `shouldBe` Right "TRUE"
+      evaluateExpression defaultConfig "" "DOT(0, 7) = BLANK" `shouldBe` Right "TRUE"
+
+    it "faults on a value that is not a picture" $ do
+      evaluateExpression defaultConfig "" "SHOW(5)"
+        `shouldBe` Left "ERROR: NOT A PICTURE"
+
+    it "cannot be defined, and cannot be used as a value" $ do
+      checkDefinition "DEF SHOW(X) = X" `shouldBe` Left "ERROR: BUILT-IN NAME SHOW"
+      evaluateExpression defaultConfig "" "SHOW"
+        `shouldBe` Left "ERROR: SHOW IS A FUNCTION"

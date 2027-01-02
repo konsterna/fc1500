@@ -28,10 +28,12 @@ import qualified Data.IntMap.Strict as IntMap
 import Fc1500.Heap
   ( Cell (..),
     Heap,
+    ReadValue (..),
     allocCell,
     emptyHeap,
     fetchCell,
     heapSize,
+    readBack,
     updateCell,
     valuesEqual,
   )
@@ -106,6 +108,9 @@ data Fault
     NotAnInteger Instruction Value
   | -- | SEL found this value where a boolean was required.
     NotABoolean Value
+  | -- | SHOW found this value, which is not a picture: a
+    -- proper list of exactly seven integers (SPEC 1.4).
+    NotAPicture Value
   | -- | DIV or REM with a zero divisor.
     DivisionByZero
   | -- | LD with this index, outside the environment.
@@ -141,8 +146,9 @@ data SoundEvent = SoundEvent
 
 -- | The result of a run: the halted value or the fault, with the
 -- counters of SPEC 1.4 and, on a halt, the final heap, against
--- which the halted value can be read back (ADR 0006), and the
--- sound log the run recorded (ADR 0019).
+-- which the halted value can be read back (ADR 0006), the
+-- sound log the run recorded (ADR 0019), and the picture the
+-- run was shown, if any (ADR 0020).
 data Outcome
   = -- | The machine halted with a value.
     Halted
@@ -150,7 +156,8 @@ data Outcome
         outcomeSteps :: Int,
         outcomeCells :: Int,
         outcomeHeap :: Heap,
-        outcomeSounds :: [SoundEvent]
+        outcomeSounds :: [SoundEvent],
+        outcomePicture :: Maybe [Integer]
       }
   | -- | The machine faulted.
     Faulted
@@ -168,9 +175,10 @@ data DumpFrame
     ControlFrame Code
   deriving (Eq, Show)
 
--- | The four SECD registers, the heap, the step counter
--- and the sound log (SPEC 1.4), held newest first and
--- reported in recording order by the run's outcome.
+-- | The four SECD registers, the heap, the step counter,
+-- the sound log (SPEC 1.4), held newest first and reported
+-- in recording order by the run's outcome, and the shown
+-- picture's row masks, once the run has been shown one.
 data MachineState = MachineState
   { stateStack :: [Value],
     stateEnv :: Env,
@@ -178,12 +186,14 @@ data MachineState = MachineState
     stateDump :: [DumpFrame],
     stateHeap :: Heap,
     stateSteps :: Int,
-    stateSounds :: [SoundEvent]
+    stateSounds :: [SoundEvent],
+    statePicture :: Maybe [Integer]
   }
   deriving (Eq, Show)
 
 -- | The initial state for a program: empty stack, environment,
--- dump and heap, a zeroed step counter and an empty sound log.
+-- dump and heap, a zeroed step counter, an empty sound log
+-- and no picture.
 initialState :: Code -> MachineState
 initialState code =
   MachineState
@@ -193,7 +203,8 @@ initialState code =
       stateDump = [],
       stateHeap = emptyHeap,
       stateSteps = 0,
-      stateSounds = []
+      stateSounds = [],
+      statePicture = Nothing
     }
 
 -- | What one step can do: continue with a new state, or halt
@@ -217,6 +228,7 @@ runMachine config code = loop (initialState code)
             (heapSize (stateHeap finalState))
             (stateHeap finalState)
             (reverse (stateSounds finalState))
+            (statePicture finalState)
         Right (Continue next) -> loop next
 
 -- | Advance the machine by one instruction. The step budget is
@@ -269,6 +281,29 @@ haltFromStack state =
 -- | Continue with a state, as a step result.
 continue :: MachineState -> Either Fault StepResult
 continue state = Right (Continue state)
+
+-- | The row masks of a picture value (SPEC 1.4): a proper
+-- list of exactly seven integers, read back through the
+-- heap. Any other value is not a picture.
+pictureRows :: Heap -> Value -> Maybe [Integer]
+pictureRows heap value =
+  case readBack heap value of
+    RPair
+      (RInt r0)
+      ( RPair
+          (RInt r1)
+          ( RPair
+              (RInt r2)
+              ( RPair
+                  (RInt r3)
+                  ( RPair
+                      (RInt r4)
+                      (RPair (RInt r5) (RPair (RInt r6) RNil))
+                  )
+              )
+          )
+        ) -> Just [r0, r1, r2, r3, r4, r5, r6]
+    _ -> Nothing
 
 -- | Make room for one more cell: if the heap is full, collect
 -- (SPEC 1.5); if the live cells alone still fill it, fault.
@@ -422,6 +457,18 @@ execute config instruction rest state =
             (VInt _, _) -> Left (NotAnInteger instruction top)
             (_, _) -> Left (NotAnInteger instruction below)
         _ -> Left (StackUnderflow instruction)
+    Show ->
+      case stateStack state of
+        value : _ ->
+          case pictureRows (stateHeap state) value of
+            Just rows ->
+              continue
+                state
+                  { stateControl = rest,
+                    statePicture = Just rows
+                  }
+            Nothing -> Left (NotAPicture value)
+        [] -> Left (StackUnderflow instruction)
     Stop -> haltFromStack state
 
 -- | Whether a value is a pair.

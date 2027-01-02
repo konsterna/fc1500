@@ -1,0 +1,25 @@
+; SHOW records the run's picture (SPEC 1.4) and leaves
+; the value on the stack; the halt reports the picture.
+name: picture-dot
+expect: halt (1 0 0 0 0 0 0)
+steps: 17
+cells: 7
+picture: 1 0 0 0 0 0 0
+
+LDC nil
+LDC 0
+CONS
+LDC 0
+CONS
+LDC 0
+CONS
+LDC 0
+CONS
+LDC 0
+CONS
+LDC 0
+CONS
+LDC 1
+CONS
+SHOW
+STOP

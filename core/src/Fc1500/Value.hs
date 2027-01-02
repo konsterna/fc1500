@@ -116,6 +116,9 @@ data Instruction
     -- below it, and append the event to the run's sound log
     -- (SPEC 1.4).
     Beep
+  | -- | Record the value on top of the stack, which stays
+    -- there, as the run's shown picture (SPEC 1.4).
+    Show
   | -- | Halt with the value on top of the stack.
     Stop
   deriving (Eq, Show)

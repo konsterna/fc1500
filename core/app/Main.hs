@@ -159,3 +159,8 @@ describeFailure failure =
         <> Text.pack (show expected)
         <> ", got "
         <> Text.pack (show actual)
+    WrongPicture expected actual ->
+      "expected the picture "
+        <> Text.pack (show expected)
+        <> ", got "
+        <> Text.pack (show actual)

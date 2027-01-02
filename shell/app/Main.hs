@@ -92,7 +92,7 @@ import Fc1500.Inspect
   )
 import Fc1500.Machine (Config (..), SoundEvent (..), defaultConfig, expandedCellBudget, expandedConfig)
 import Fc1500.Plot (expressionTree, traceExpression)
-import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateRun)
+import Fc1500.Session (RunResult (..), checkDefinition, checkName, checkProgram, evaluateRun)
 import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2', syncCallback3')
 import GHC.JS.Prim (JSVal, fromJSString, toJSString)
 import Unsafe.Coerce (unsafeCoerce)
@@ -189,23 +189,30 @@ runConfig text = base {configClock = clock}
             _ -> 0
         Nothing -> 0
 
--- | An evaluation's bridge text (ADR 0019): the display
--- line, with the run's sound events appended as a SOUNDS
--- line of pitch:length pairs when the run recorded any.
--- The shell splits the line off and synthesizes the
--- events; the display line itself is unchanged.
-evaluationText :: (Text, [SoundEvent]) -> Text
-evaluationText (display, sounds)
-  | null sounds = display
-  | otherwise =
-      display
-        <> "\nSOUNDS "
-        <> Text.intercalate " " (map soundText sounds)
+-- | An evaluation's bridge text (ADRs 0019 and 0020): the
+-- display line, with the run's sound events appended as a
+-- SOUNDS line of pitch:length pairs when the run recorded
+-- any, and its shown picture as a PICTURE line of the
+-- seven row masks when it was shown one. The shell splits
+-- the lines off and performs them; the display line itself
+-- is unchanged.
+evaluationText :: RunResult -> Text
+evaluationText result =
+  runDisplay result <> soundsSuffix <> pictureSuffix
   where
+    soundsSuffix =
+      case runSounds result of
+        [] -> ""
+        sounds -> "\nSOUNDS " <> Text.intercalate " " (map soundText sounds)
     soundText event =
       Text.pack (show (soundPitch event))
         <> ":"
         <> Text.pack (show (soundLength event))
+    pictureSuffix =
+      case runPicture result of
+        Nothing -> ""
+        Just rows ->
+          "\nPICTURE " <> Text.intercalate " " (map (Text.pack . show) rows)
 
 -- | A value only Haskell computes here: the browser displays it,
 -- so a correct page proves the compiled core actually ran.

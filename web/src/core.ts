@@ -84,6 +84,43 @@ const splitSounds = (
   return { display: text.slice(0, at), sounds };
 };
 
+/**
+ * Parse a PICTURE line (ADR 0020): the seven row masks of
+ * the picture the run was shown, as decimal integers. The
+ * masks are unbounded, so they travel as bigints; a part
+ * counts only when it round-trips exactly, and any other
+ * line is no picture at all.
+ */
+const parsePictureLine = (line: string): readonly bigint[] | null => {
+  const parts = line.slice('PICTURE '.length).split(' ');
+  if (parts.length !== 7) {
+    return null;
+  }
+  const rows = parts.map((part) => {
+    try {
+      const value = BigInt(part);
+      return String(value) === part ? value : null;
+    } catch {
+      return null;
+    }
+  });
+  return rows.every((row) => row !== null) ? rows : null;
+};
+
+/** An evaluation's bridge text split into its display line, its recorded sounds and its shown picture (ADRs 0019 and 0020): the bridge appends the SOUNDS line, then the PICTURE line, after the display line. */
+const splitOutcome = (
+  text: string,
+): {
+  readonly display: string;
+  readonly sounds: readonly SoundEvent[];
+  readonly picture: readonly bigint[] | null;
+} => {
+  const pictureAt = text.lastIndexOf('\nPICTURE ');
+  const picture = pictureAt < 0 ? null : parsePictureLine(text.slice(pictureAt + 1));
+  const split = splitSounds(pictureAt < 0 ? text : text.slice(0, pictureAt));
+  return { display: split.display, sounds: split.sounds, picture };
+};
+
 /** The core the page booted with, read from the bridge global. */
 export const loadCore = (): Core => {
   const bridge = globalThis.fc1500;
@@ -98,9 +135,11 @@ export const loadCore = (): Core => {
       if (!result.ok) {
         return result;
       }
-      const split = splitSounds(result.text);
+      const split = splitOutcome(result.text);
       playSounds(split.sounds);
-      return { ok: true, text: split.display };
+      return split.picture === null
+        ? { ok: true, text: split.display }
+        : { ok: true, text: split.display, picture: split.picture };
     },
     checkDefinition: (definition) => call(bridge?.checkDefinition, definition, '', ''),
     checkName: (definitions, name) => call(bridge?.checkName, definitions, name, ''),

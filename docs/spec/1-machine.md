@@ -33,6 +33,7 @@ The assembly text format for these instructions is section 2; this section fixes
 - ATOM — pop a value and push whether it is not a pair.
 - TIME — push the run's clock reading (1.4).
 - BEEP — pop two integers, the length from the top and the pitch below it, and record a sound event of that pitch and length in the run's sound log (1.4). A non-integer operand is a fault. Costs no cells.
+- SHOW — record the value on top of the stack, which stays there, as the run's shown picture (1.4), replacing any picture recorded earlier in the run. The value must be a picture; any other value is a fault. Costs no cells.
 - STOP — halt with the value on top of the stack. With an empty stack it faults (HaltWithEmptyStack, 1.4).
 
 Any instruction that needs more values than the stack holds faults with StackUnderflow (1.4), RTN included. Running off the end of the control list behaves exactly as RTN, its faults included - except that a control frame on top of the dump makes it the MissingJoin fault, as the JOIN entry above states. STOP and these halts are the only normal exits.
@@ -46,6 +47,7 @@ Every failure is a named machine fault; the machine never fails with an unspecif
 - CarOfNonPair, CdrOfNonPair — CAR or CDR found a value that is not a pair.
 - NotAnInteger — an arithmetic or comparison instruction found a value that is not an integer.
 - NotABoolean — SEL found a value that is not a boolean.
+- NotAPicture — SHOW found a value that is not a picture (1.4).
 - DivisionByZero — DIV or REM with a zero divisor.
 - EnvironmentIndexOutOfRange — LD with an index outside the environment.
 - NonLiteralConstant — LDC with a constant that is not a literal (1.3).
@@ -59,11 +61,13 @@ Every failure is a named machine fault; the machine never fails with an unspecif
 
 Several faults carry the offending value, or the instruction and the value, as a payload. A payload is diagnostic only: the constructor is the fault's identity for every specification purpose, and it is the constructor that a conformance vector names (6.2) and that the device displays (5.4).
 
-Two budgets bound a run: the cell budget (1.2) and an optional step budget. Exceeding either is a fault. Steps are counted one per executed instruction, STOP and an instruction that faults included; running off the end of a control list is not an instruction and counts no step. A halted run reports its outcome as the value it halted with, the steps taken, the number of heap cells in use when the machine halted, and the sound events it recorded. A faulted run reports the fault alone: it has no value, and its step and cell counts are properties of a replay (5.7), not of the outcome.
+Two budgets bound a run: the cell budget (1.2) and an optional step budget. Exceeding either is a fault. Steps are counted one per executed instruction, STOP and an instruction that faults included; running off the end of a control list is not an instruction and counts no step. A halted run reports its outcome as the value it halted with, the steps taken, the number of heap cells in use when the machine halted, the sound events it recorded, and the picture it was shown, if any. A faulted run reports the fault alone: it has no value, and its step and cell counts are properties of a replay (5.7), not of the outcome.
 
 A run is also given a clock reading: an integer, the seconds since midnight (0 to 86399) that the machine's clock showed when the run began. The reading is an input, like the budgets, and it is fixed for the whole run: TIME pushes it whenever it executes, so the outcome of a run is a function of its program and its reading together, and a replay given the same reading is the same run. Where a reading comes from is the device's affair (5.4, 5.7); the machine only receives it.
 
 A run accumulates a sound log as it goes: each BEEP appends one event, a pitch and a length, and the log never affects any other instruction. A halted run reports the log in the order the events were recorded; a faulted run reports the fault alone, and its events, like its step and cell counts, are a property of a replay (5.7), not of the outcome. The machine records sound; it does not perform it. Sounding the log is the device's affair (5.4).
+
+A run may also be shown a picture. A picture is a value like any other: a proper list of exactly seven integers, the masks of the display's seven rows (5.1), the first integer for the top row. In a mask, the bit of weight 2^c, for c from 0, is the dot in column c, counting from the left, and the dot is lit when the bit is set. SHOW records the stack's top value as the run's shown picture, replacing any picture recorded earlier, so a run is shown at most one picture, the last one it was shown. A halted run reports its shown picture with its outcome, as it reports its sound log; a faulted run reports the fault alone. The machine records the picture; it does not draw it. Drawing it is the device's affair (5.4).
 
 ### 1.5 Garbage collection
 

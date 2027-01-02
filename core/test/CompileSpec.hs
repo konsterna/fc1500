@@ -58,7 +58,7 @@ eval :: Dictionary -> Text -> Either String ReadValue
 eval dict source = case mustCompile dict source of
   Left err -> Left ("compile error: " ++ show err)
   Right code -> case runMachine defaultConfig code of
-    Halted value _ _ heap _ -> Right (readBack heap value)
+    Halted value _ _ heap _ _ -> Right (readBack heap value)
     Faulted fault -> Left ("machine fault: " ++ show fault)
 
 -- | Compile and run an expression that must fault, and
@@ -68,7 +68,7 @@ evalFault dict source = case mustCompile dict source of
   Left err -> error ("evalFault: compile failed: " ++ show err)
   Right code -> case runMachine defaultConfig code of
     Faulted fault -> fault
-    Halted value _ _ _ _ -> error ("evalFault: halted with " ++ show value)
+    Halted value _ _ _ _ _ -> error ("evalFault: halted with " ++ show value)
 
 -- | Compile an expression that must fail to compile, and
 -- return the error.
