@@ -201,12 +201,15 @@ const wireKeys = (
   window.addEventListener('pointercancel', releaseAll);
   window.addEventListener('keydown', (event) => {
     // Keystrokes in a form field belong to the field - the
-    // console's prompt, the inspector's source - and never
-    // reach the device keys.
+    // console's prompt, the watch field - and keystrokes in
+    // the program editor belong to the editor, whose
+    // surface is a content-editable element, not a form
+    // field. Neither reaches the device keys.
     if (
       event.target instanceof HTMLInputElement ||
       event.target instanceof HTMLTextAreaElement ||
-      event.target instanceof HTMLSelectElement
+      event.target instanceof HTMLSelectElement ||
+      (event.target instanceof HTMLElement && event.target.isContentEditable)
     ) {
       return;
     }

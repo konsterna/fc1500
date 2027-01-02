@@ -28,6 +28,7 @@ import {
   type InspectorState,
   type Snapshot,
 } from '../inspector';
+import { createSourceEditor } from '../sourceeditor';
 import { blurOnClick } from './shared';
 import { makeValueRows } from './values';
 
@@ -80,12 +81,10 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
     return caption;
   };
   const programCaption = makeCaption('Program');
-  const source = document.createElement('textarea');
-  source.setAttribute('id', 'inspector-source');
-  source.setAttribute('rows', '14');
-  source.setAttribute('spellcheck', 'false');
-  source.setAttribute('aria-label', 'Assembly program');
-  source.value = DEFAULT_SOURCE;
+  // The editor itself is opened further down, where the
+  // handlers it commits to exist; this host holds its
+  // place in the pane.
+  const editorHost = document.createElement('div');
   const controls = document.createElement('div');
   controls.classList.add('inspector-controls');
   const makeButton = (id: string, label: string): HTMLButtonElement => {
@@ -194,7 +193,7 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   section.append(
     heading,
     programCaption,
-    source,
+    editorHost,
     controls,
     watchRow,
     status,
@@ -397,9 +396,12 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   resetButton.addEventListener('click', () => {
     apply(resetInspector(holder.state, inspect));
   });
-  source.addEventListener('change', () => {
-    updateListing(source.value);
-    apply(setWatch(setSource(source.value, inspect), watchInput.value));
+  // The editor (ADR 0017) commits on blur, as the text
+  // area committed on change: the listing is re-read and
+  // the run starts over from the committed text.
+  createSourceEditor(editorHost, DEFAULT_SOURCE, (text) => {
+    updateListing(text);
+    apply(setWatch(setSource(text, inspect), watchInput.value));
   });
   render();
 };

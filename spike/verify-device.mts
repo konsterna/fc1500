@@ -114,6 +114,16 @@ try {
     await page.locator('.dv-tab', { hasText: title }).first().click();
   };
 
+  // The program editor (ADR 0017) commits on blur, as the
+  // text area committed on change: replace its text, then
+  // move focus away to the status line.
+  const setInspectorSource = async (text: string): Promise<void> => {
+    await page.locator('#inspector-source .cm-content').click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.insertText(text);
+    await page.locator('#inspector-status').click();
+  };
+
   const keyCount = await page.locator('.device .key').count();
   console.log(`svg keys rendered: ${String(keyCount)}`);
   if (keyCount !== 65) {
@@ -318,8 +328,7 @@ try {
   // Expandable values (#99, SPEC 5.7): a list program halts
   // with (1 2) on the stack; expanding it shows its head and
   // tail, and expanding the tail shows (2)'s own components.
-  await page.locator('#inspector-source').fill('LDC nil\nLDC 2\nCONS\nLDC 1\nCONS\nSTOP\n');
-  await page.locator('#inspector-source').dispatchEvent('change');
+  await setInspectorSource('LDC nil\nLDC 2\nCONS\nLDC 1\nCONS\nSTOP\n');
   await page.locator('#inspector-run').click();
   await waitForInspectorStatus('Halted: (1 2)');
   await page.locator('#inspector-s .inspector-toggle').click();
@@ -342,8 +351,7 @@ try {
   // reference to the closure's own cell: back on the
   // factorial at step 14, expanding E 1 shows the code and
   // the address @1 twice - the closure's own, and env0's.
-  await page.locator('#inspector-source').fill(DEFAULT_SOURCE_TEXT);
-  await page.locator('#inspector-source').dispatchEvent('change');
+  await setInspectorSource(DEFAULT_SOURCE_TEXT);
   await waitForInspectorStatus('Steps 0');
   for (let i = 0; i < 14; i += 1) {
     await page.locator('#inspector-step').click();
@@ -696,12 +704,7 @@ try {
   );
   console.log('lcd text error carries its position');
   await clickKey('cl');
-  await page.locator('#inspector-source').fill('LDC 1\nBOGUS\nSTOP\n');
-  await page.evaluate(() => {
-    document
-      .querySelector('#inspector-source')
-      ?.dispatchEvent(new Event('change'));
-  });
+  await setInspectorSource('LDC 1\nBOGUS\nSTOP\n');
   await page.waitForFunction(
     () =>
       document

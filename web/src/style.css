@@ -293,39 +293,6 @@ body {
   margin: 0 0 0.4rem;
 }
 
-.inspector textarea {
-  box-sizing: border-box;
-  width: 100%;
-  font-family: ui-monospace, monospace;
-  font-size: 14px;
-  line-height: 22px;
-  padding: 12px 14px;
-  tab-size: 2;
-  caret-color: #7aa7f0;
-  background-color: #1b1c20;
-  /* A rule under every line of code, aligned to the line
-     height and scrolling with the text, so the program
-     reads as lines of code rather than a block of prose. */
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 21px,
-    rgba(230, 228, 220, 0.05) 21px,
-    rgba(230, 228, 220, 0.05) 22px
-  );
-  background-position: 0 12px;
-  background-attachment: local;
-}
-
-.inspector textarea::selection {
-  background: rgba(47, 111, 221, 0.45);
-}
-
-.inspector textarea:focus {
-  outline: 1px solid #2f6fdd;
-  outline-offset: -1px;
-}
-
 .inspector-controls {
   display: flex;
   flex-wrap: wrap;

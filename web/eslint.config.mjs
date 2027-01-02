@@ -39,8 +39,8 @@ export default tseslint.config(
   // The full type-checked rule set still applies to test files.
   { files: ['**/*.test.ts', '**/*.spec.ts'], rules: { 'functional/no-throw-statements': 'off', 'functional/immutable-data': 'off' } },
   // The imperative shell - src/main.ts, src/deviceview.ts,
-  // src/workbench.ts and src/panels/** (carve-out conditions:
-  // ADR 0008): the canvas
+  // src/workbench.ts, src/sourceeditor.ts and src/panels/**
+  // (carve-out conditions: ADR 0008): the canvas
   // 2D context is stateful by specification (fillStyle and
   // globalAlpha are properties, not methods), so immutable-data
   // cannot apply to it; and the shell holds the session and the
@@ -50,7 +50,8 @@ export default tseslint.config(
   // rule still applies to the shell, and all logic lives in the
   // pure modules these rules do cover.
   {
-    files: ['src/main.ts', 'src/deviceview.ts', 'src/workbench.ts', 'src/panels/**/*.ts'],
+    files: ['src/main.ts', 'src/deviceview.ts', 'src/workbench.ts',
+      'src/sourceeditor.ts', 'src/panels/**/*.ts'],
     rules: {
       'functional/immutable-data': 'off',
       'functional/no-let': 'off',
