@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      dockview:
+        specifier: 8.11.1
+        version: 8.11.1
     devDependencies:
       '@eslint/js':
         specifier: 10.0.1
@@ -426,6 +430,12 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
+
+  dockview-core@8.11.1:
+    resolution: {integrity: sha512-i/SeMMke/i08MdFO9DvQNR06dZNGBIzP/V3oKw8lhxaZDltjUkv97ch6RKSmMbIb54X4Dr3Edotcc+p+nUwfZw==}
+
+  dockview@8.11.1:
+    resolution: {integrity: sha512-a5taS1AWXiyuqMzrzwouwW3nn6GIxUjnfNGKm2YLhQ+t+3k6Zb0S1lnEngwfWYX2wwctI5z0FT77/YxyuCArGA==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -1278,6 +1288,12 @@ snapshots:
   deepmerge-ts@7.1.6: {}
 
   detect-libc@2.1.2: {}
+
+  dockview-core@8.11.1: {}
+
+  dockview@8.11.1:
+    dependencies:
+      dockview-core: 8.11.1
 
   es-module-lexer@2.3.2: {}
 
