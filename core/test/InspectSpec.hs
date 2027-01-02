@@ -19,12 +19,15 @@ import Fc1500.Inspect
     FrameSnapshot (..),
     Snapshot (..),
     SnapshotStatus (..),
+    disassembleSource,
     inspectSource,
     inspectSteps,
     snapshotText,
+    stepOutSource,
+    stepOverSource,
     valueTreeText,
   )
-import Fc1500.Machine (Config (..), defaultConfig)
+import Fc1500.Machine (Config (..), Fault (..), defaultConfig)
 import Fc1500.Vector
   ( Expectation (..),
     Vector (..),
@@ -205,6 +208,135 @@ spec = do
     it "reports an assembly error as a display line" $ do
       valueTreeText defaultConfig "BOGUS\n" 0 "S 0"
         `shouldBe` Left "ASSEMBLY ERROR LINE 1: UNKNOWN MNEMONIC BOGUS"
+
+  describe "the current instruction in the listing" $ do
+    it "names the block and offset the control list continues" $ do
+      fmap snapshotAt (inspectSource defaultConfig factorialProgram 0)
+        `shouldBe` Right (Just ("main", 0))
+      fmap snapshotAt (inspectSource defaultConfig factorialProgram 3)
+        `shouldBe` Right (Just ("main", 3))
+      fmap snapshotAt (inspectSource defaultConfig factorialProgram 14)
+        `shouldBe` Right (Just ("b1", 0))
+      fmap snapshotAt (inspectSource defaultConfig factorialProgram 9)
+        `shouldBe` Right (Just ("b3", 1))
+    it "marks nothing when the control list is empty" $ do
+      fmap snapshotAt (inspectSource defaultConfig "LDC 5\n" 1)
+        `shouldBe` Right Nothing
+    it "carries the mark in the snapshot text" $ do
+      fmap snapshotText (inspectSource defaultConfig factorialProgram 14)
+        `shouldBe` Right
+          "STATUS running\n\
+          \STEPS 14\n\
+          \CELLS 4\n\
+          \AT b1 0\n\
+          \E 4\n\
+          \E <CLOSURE>\n\
+          \C LD 0\n\
+          \C LDC 0\n\
+          \C EQ\n\
+          \C SEL (LDC 1 JOIN) (LD 0 LD 0 LDC 1 SUB LD 1 AP MUL JOIN)\n\
+          \C RTN\n\
+          \D CALL\n\
+          \DS 5\n\
+          \DE 5\n\
+          \DE <CLOSURE>\n\
+          \DC MUL\n\
+          \DC JOIN\n\
+          \D BRANCH\n\
+          \DC RTN\n\
+          \D CALL\n\
+          \DE <CLOSURE>\n\
+          \DC STOP\n"
+
+  describe "disassembleSource" $ do
+    it "prints the canonical disassembly of the program" $ do
+      disassembleSource factorialProgram
+        `shouldBe` Right
+          "DUM\n\
+          \LDC 5\n\
+          \LDF b1\n\
+          \RAP\n\
+          \STOP\n\
+          \\n\
+          \b1:\n\
+          \  LD 0\n\
+          \  LDC 0\n\
+          \  EQ\n\
+          \  SEL b2 b3\n\
+          \  RTN\n\
+          \\n\
+          \b2:\n\
+          \  LDC 1\n\
+          \  JOIN\n\
+          \\n\
+          \b3:\n\
+          \  LD 0\n\
+          \  LD 0\n\
+          \  LDC 1\n\
+          \  SUB\n\
+          \  LD 1\n\
+          \  AP\n\
+          \  MUL\n\
+          \  JOIN\n"
+    it "reports an assembly error as a display line" $ do
+      disassembleSource "BOGUS\n"
+        `shouldBe` Left "ASSEMBLY ERROR LINE 1: UNKNOWN MNEMONIC BOGUS"
+
+  describe "stepOverSource and stepOutSource" $ do
+    it "steps over a call to the state its return reaches" $ do
+      let snap = stepOverSource defaultConfig factorialProgram 3
+      fmap snapshotSteps snap `shouldBe` Right 76
+      fmap snapshotStatus snap `shouldBe` Right SnapshotRunning
+      fmap snapshotStack snap `shouldBe` Right ["120"]
+      fmap snapshotControl snap `shouldBe` Right ["STOP"]
+    it "steps over an inner call to just after its return" $ do
+      let snap = stepOverSource defaultConfig factorialProgram 13
+      fmap snapshotSteps snap `shouldBe` Right 73
+      fmap snapshotStack snap `shouldBe` Right ["24", "5"]
+      fmap snapshotControl snap `shouldBe` Right ["MUL", "JOIN"]
+    it "steps over any other instruction by one step" $ do
+      fmap snapshotSteps (stepOverSource defaultConfig factorialProgram 2)
+        `shouldBe` Right 3
+    it "steps over the final STOP into the halt" $ do
+      let snap = stepOverSource defaultConfig factorialProgram 76
+      fmap snapshotSteps snap `shouldBe` Right 77
+      fmap snapshotStatus snap
+        `shouldBe` Right (SnapshotHalted "120")
+    it "stops a step over at a fault inside the call" $ do
+      let program =
+            Text.unlines
+              [ "LDC 5",
+                "LDF body",
+                "AP",
+                "STOP",
+                "",
+                "body:",
+                "  LDC 1",
+                "  LDC 0",
+                "  DIV",
+                "  RTN"
+              ]
+          snap = stepOverSource defaultConfig program 2
+      fmap snapshotSteps snap `shouldBe` Right 6
+      fmap snapshotStatus snap
+        `shouldBe` Right
+          ( SnapshotFaulted
+              DivisionByZero
+              "ERROR: DIVISION BY ZERO"
+          )
+    it "steps out of the current call to just after its return" $ do
+      let snap = stepOutSource defaultConfig factorialProgram 14
+      fmap snapshotSteps snap `shouldBe` Right 73
+      fmap snapshotStack snap `shouldBe` Right ["24", "5"]
+      fmap snapshotControl snap `shouldBe` Right ["MUL", "JOIN"]
+    it "steps out through a branch frame without counting its JOIN" $ do
+      fmap snapshotSteps (stepOutSource defaultConfig factorialProgram 8)
+        `shouldBe` Right 76
+    it "steps out at the top level runs to the end" $ do
+      let snap = stepOutSource defaultConfig factorialProgram 0
+      fmap snapshotSteps snap `shouldBe` Right 77
+      fmap snapshotStatus snap
+        `shouldBe` Right (SnapshotHalted "120")
 
   describe "agreement with the conformance vectors" $ do
     it "reaches every vector's expected outcome by stepping" $ do

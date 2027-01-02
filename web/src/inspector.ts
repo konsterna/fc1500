@@ -55,6 +55,12 @@ export type FrameSnapshot = {
   readonly control: readonly string[];
 };
 
+/** The current instruction's place in the listing (SPEC 5.7): a block name - main, or a disassembly block - and the offset of the instruction the control list continues at. */
+export type AtPlace = {
+  readonly block: string;
+  readonly offset: number;
+};
+
 /** The registers and counters every snapshot carries. */
 type SnapshotBase = {
   readonly steps: number;
@@ -63,6 +69,7 @@ type SnapshotBase = {
   readonly env: readonly string[];
   readonly control: readonly string[];
   readonly dump: readonly FrameSnapshot[];
+  readonly at: AtPlace | null;
 };
 
 /** One moment of a stepped run, as the panel shows it. */
@@ -138,6 +145,8 @@ type Draft = {
   readonly env: readonly string[];
   readonly control: readonly string[];
   readonly frames: readonly FrameSnapshot[];
+  readonly at: AtPlace | null;
+  readonly atSeen: boolean;
   readonly valid: boolean;
 };
 
@@ -151,6 +160,8 @@ const emptyDraft: Draft = {
   env: [],
   control: [],
   frames: [],
+  at: null,
+  atSeen: false,
   valid: true,
 };
 
@@ -184,6 +195,25 @@ const foldLine = (draft: Draft, line: string): Draft => {
   if (line.startsWith('CELLS ')) {
     return draft.cells === null
       ? { ...draft, cells: parseCount(line.slice('CELLS '.length)) }
+      : { ...draft, valid: false };
+  }
+  if (line.startsWith('AT ')) {
+    const parts = line.slice('AT '.length).split(' ');
+    const name = parts.at(0) ?? '';
+    const offset = parts.length === 2 ? parseCount(parts.at(1) ?? '') : null;
+    const nameOk =
+      name === 'main' ||
+      (name.startsWith('b') && name.length > 1 && parseCount(name.slice(1)) !== null);
+    const inPlace =
+      !draft.atSeen &&
+      draft.value === null &&
+      draft.fault === null &&
+      draft.stack.length === 0 &&
+      draft.env.length === 0 &&
+      draft.control.length === 0 &&
+      draft.frames.length === 0;
+    return inPlace && nameOk && offset !== null
+      ? { ...draft, at: { block: name, offset }, atSeen: true }
       : { ...draft, valid: false };
   }
   if (line.startsWith('VALUE ')) {
@@ -251,6 +281,7 @@ export const parseSnapshot = (text: string): Snapshot | null => {
     env: draft.env,
     control: draft.control,
     dump: draft.frames,
+    at: draft.at,
   };
   switch (draft.statusWord) {
     case 'running':
@@ -323,6 +354,57 @@ export const refresh = (state: InspectorState, inspect: InspectFunction): Inspec
     valueNodes: {},
   };
 };
+
+/**
+ * Settle a call-wise step (SPEC 5.7): the core answers with
+ * the snapshot it lands on, and the panel adopts that
+ * snapshot and its step count. An error line, or an answer
+ * that does not parse, replaces the snapshot, as in a
+ * refresh.
+ */
+const settle = (state: InspectorState, result: ReturnType<InspectFunction>): InspectorState => {
+  if (!result.ok) {
+    return {
+      ...state,
+      snapshot: null,
+      error: result.text,
+      running: false,
+      selectedFrame: 0,
+      expanded: [],
+      valueNodes: {},
+    };
+  }
+  const snapshot = parseSnapshot(result.text);
+  if (snapshot === null) {
+    return {
+      ...state,
+      snapshot: null,
+      error: 'ERROR: CORE FAULT',
+      running: false,
+      selectedFrame: 0,
+      expanded: [],
+      valueNodes: {},
+    };
+  }
+  return {
+    ...state,
+    snapshot,
+    steps: snapshot.steps,
+    error: null,
+    running: false,
+    selectedFrame: clampSelection(state.selectedFrame, snapshot),
+    expanded: [],
+    valueNodes: {},
+  };
+};
+
+/** Step over one call (SPEC 5.7): the core replays to the panel's step count and moves by the call that stands there. */
+export const stepOver = (state: InspectorState, step: InspectFunction): InspectorState =>
+  settle(state, step(state.source, String(state.steps)));
+
+/** Step out of the current call (SPEC 5.7): the core replays to the panel's step count and runs to the current call's return. */
+export const stepOut = (state: InspectorState, step: InspectFunction): InspectorState =>
+  settle(state, step(state.source, String(state.steps)));
 
 /** Select a dump frame to inspect: the index clamps to the frames the current snapshot holds. */
 export const selectFrame = (state: InspectorState, index: number): InspectorState => ({

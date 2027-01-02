@@ -256,6 +256,27 @@ body {
   color: #6b675c;
 }
 
+.inspector-listing {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  padding: 0.6rem 0;
+  border: 1px solid #b9b4a8;
+  border-radius: 6px;
+  background: #f4f2ec;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.inspector-listing-line {
+  padding: 0 0.6rem;
+}
+
+.inspector-listing-line.current {
+  background: #2f6fdd;
+  color: #ffffff;
+}
+
 .device {
   position: relative;
   max-width: 1170px;

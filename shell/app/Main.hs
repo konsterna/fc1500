@@ -3,7 +3,7 @@
 
 -- | The device shell's Haskell half: the fc1500-core library,
 -- compiled with GHC's JavaScript backend, exposed to the web
--- shell as eight synchronous functions on @globalThis.fc1500@:
+-- shell as eleven synchronous functions on @globalThis.fc1500@:
 --
 -- * @evaluate(definitions, expression, budget)@ - RUN mode
 --   (SPEC 5.4)
@@ -20,6 +20,14 @@
 --   0012, the value-tree amendment); the text of a success
 --   is the tree in its line form, and of a failure the error
 --   line for a place that does not resolve.
+-- * @disassemble(source)@ - the inspector's listing (SPEC
+--   5.7): the program in the canonical disassembly of SPEC
+--   2.5, or the assembly error line.
+-- * @stepOver(source, steps, budget)@ and
+--   @stepOut(source, steps, budget)@ - the inspector's
+--   call-wise steps (SPEC 5.7): replay to the given step
+--   count, move by one call, and answer with the snapshot
+--   there, in the line form of @inspect@.
 -- * @checkProgram(source)@ - a program file load (SPEC 4.3):
 --   the text of a success is the count of definitions the
 --   file holds.
@@ -54,7 +62,14 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Read as TextRead
 import Fc1500 (machineName)
-import Fc1500.Inspect (inspectSource, snapshotText, valueTreeText)
+import Fc1500.Inspect
+  ( disassembleSource,
+    inspectSource,
+    snapshotText,
+    stepOutSource,
+    stepOverSource,
+    valueTreeText,
+  )
 import Fc1500.Machine (Config, defaultConfig, expandedCellBudget, expandedConfig)
 import Fc1500.Plot (expressionTree, traceExpression)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
@@ -78,9 +93,9 @@ foreign import javascript unsafe "((text) => ({ ok: true, text: text }))"
 foreign import javascript unsafe "((text) => ({ ok: false, text: text }))"
   errorResult :: JSVal -> IO JSVal
 
--- | Publish the eight operations as @globalThis.fc1500@.
-foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, inspectValue, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, inspectValue: inspectValue, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
-  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
+-- | Publish the eleven operations as @globalThis.fc1500@.
+foreign import javascript unsafe "((evaluate, checkDefinition, checkName, inspect, inspectValue, disassemble, stepOver, stepOut, checkProgram, plotTree, plotTrace) => { globalThis.fc1500 = { evaluate: evaluate, checkDefinition: checkDefinition, checkName: checkName, inspect: inspect, inspectValue: inspectValue, disassemble: disassemble, stepOver: stepOver, stepOut: stepOut, checkProgram: checkProgram, plotTree: plotTree, plotTrace: plotTrace }; })"
+  registerCore :: JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> JSVal -> IO ()
 
 -- | A text argument from the shell.
 fromText :: JSVal -> Text
@@ -188,6 +203,31 @@ main = do
                 count
                 address
         )
+  disasm <-
+    syncCallback1' $ \source ->
+      respond (disassembleSource (fromText source))
+  stepOver <-
+    syncCallback3' $ \source steps budget ->
+      respond
+        ( fmap
+            snapshotText
+            ( stepOverSource
+                (budgetConfig (fromText budget))
+                (fromText source)
+                (parseSteps (fromText steps))
+            )
+        )
+  stepOut <-
+    syncCallback3' $ \source steps budget ->
+      respond
+        ( fmap
+            snapshotText
+            ( stepOutSource
+                (budgetConfig (fromText budget))
+                (fromText source)
+                (parseSteps (fromText steps))
+            )
+        )
   checkProg <-
     syncCallback1' $ \source ->
       respond (fmap (Text.pack . show) (checkProgram (fromText source)))
@@ -210,6 +250,9 @@ main = do
     (callbackValue checkNm)
     (callbackValue inspect)
     (callbackValue inspectVal)
+    (callbackValue disasm)
+    (callbackValue stepOver)
+    (callbackValue stepOut)
     (callbackValue checkProg)
     (callbackValue plotTree)
     (callbackValue plotTrace)

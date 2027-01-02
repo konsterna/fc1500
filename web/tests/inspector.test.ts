@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CoreResult } from '../src/session';
-import type { InspectValueFunction } from '../src/core';
+import type { InspectFunction, InspectValueFunction } from '../src/core';
 import {
   createInspector,
   frameHeadline,
@@ -15,6 +15,8 @@ import {
   setSource,
   startRun,
   stepOnce,
+  stepOut,
+  stepOver,
   toggleValue,
   STEP_CAP,
   type InspectorState,
@@ -31,7 +33,7 @@ const faultedText =
 
 /** The factorial at step 14, just after the recursive AP: three frames on the dump. */
 const framedText =
-  'STATUS running\nSTEPS 14\nCELLS 4\nE 4\nE <CLOSURE>\nC LD 0\nC RTN\n' +
+  'STATUS running\nSTEPS 14\nCELLS 4\nAT b1 0\nE 4\nE <CLOSURE>\nC LD 0\nC RTN\n' +
   'D CALL\nDS 5\nDE 5\nDE <CLOSURE>\nDC MUL\nDC JOIN\n' +
   'D BRANCH\nDC RTN\n' +
   'D CALL\nDE <CLOSURE>\nDC STOP\n';
@@ -84,6 +86,7 @@ describe('parseSnapshot', () => {
       env: ['<DUMMY>'],
       control: ['RAP', 'STOP'],
       dump: [],
+      at: null,
     });
   });
 
@@ -107,6 +110,7 @@ describe('parseSnapshot', () => {
 
   it('parses the dump as frames with their own registers', () => {
     const snap = parseSnapshot(framedText);
+    expect(snap?.at).toEqual({ block: 'b1', offset: 0 });
     expect(snap?.dump).toEqual([
       { kind: 'call', stack: ['5'], env: ['5', '<CLOSURE>'], control: ['MUL', 'JOIN'] },
       { kind: 'branch', stack: [], env: [], control: ['RTN'] },
@@ -128,6 +132,10 @@ describe('parseSnapshot', () => {
     expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nDS 5\n')).toBeNull();
     expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nD SIDEWAYS\n')).toBeNull();
     expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nD CALL\nS 1\n')).toBeNull();
+    expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nAT b1\n')).toBeNull();
+    expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nAT b1 x\n')).toBeNull();
+    expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nAT main 0\nAT main 1\n')).toBeNull();
+    expect(parseSnapshot('STATUS running\nSTEPS 0\nCELLS 0\nS 1\nAT main 0\n')).toBeNull();
   });
 });
 
@@ -225,6 +233,39 @@ describe('value expansion', () => {
     const stepped = stepOnce(opened, fakeInspect());
     expect(stepped.expanded).toEqual([]);
     expect(stepped.valueNodes).toEqual({});
+  });
+});
+
+describe('call-wise steps', () => {
+  const overText = 'STATUS running\nSTEPS 76\nCELLS 8\nS 120\nC STOP\n';
+  const outText = 'STATUS running\nSTEPS 73\nCELLS 8\nS 24\nS 5\nC MUL\nC JOIN\n';
+  const fakeOver: InspectFunction = (_source, steps) =>
+    steps === '3' ? { ok: true, text: overText } : { ok: false, text: 'ERROR: CORE FAULT' };
+  const fakeOut: InspectFunction = (_source, steps) =>
+    steps === '14' ? { ok: true, text: outText } : { ok: false, text: 'ERROR: CORE FAULT' };
+
+  it('steps over to the snapshot the core lands on, adopting its step count', () => {
+    const at3 = refresh({ ...createInspector('x\n'), steps: 3 }, fakeInspect());
+    const landed = stepOver(at3, fakeOver);
+    expect(landed.steps).toBe(76);
+    expect(landed.snapshot?.steps).toBe(76);
+    expect(landed.snapshot?.stack).toEqual(['120']);
+    expect(landed.running).toBe(false);
+    expect(landed.error).toBeNull();
+  });
+
+  it('steps out the same way', () => {
+    const at14 = refresh({ ...createInspector('x\n'), steps: 14 }, fakeInspect());
+    const landed = stepOut(at14, fakeOut);
+    expect(landed.steps).toBe(73);
+    expect(landed.snapshot?.control).toEqual(['MUL', 'JOIN']);
+  });
+
+  it('shows the error line when a call-wise step fails', () => {
+    const at3 = refresh({ ...createInspector('x\n'), steps: 3 }, fakeInspect());
+    const landed = stepOver(at3, fakeOut);
+    expect(landed.snapshot).toBeNull();
+    expect(landed.error).toBe('ERROR: CORE FAULT');
   });
 });
 
