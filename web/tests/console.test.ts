@@ -54,12 +54,13 @@ describe('parseConsoleRun', () => {
 
 describe('runConsole', () => {
   it('appends a result entry for a successful run', () => {
-    const state = runConsole(initialConsole, fakeRun, 'CONS(1, CONS(2, NIL))');
+    const state = runConsole(initialConsole, fakeRun, 'CONS(1, CONS(2, NIL))', 45296);
     expect(state.entries).toEqual([
       {
         expression: 'CONS(1, CONS(2, NIL))',
         result: { display: '(1 2)', steps: 30, program: 'LDC 1\nSTOP\n' },
         error: null,
+        clock: 45296,
         expanded: [],
         valueNodes: {},
       },
@@ -67,24 +68,24 @@ describe('runConsole', () => {
   });
 
   it('appends the error line for a rejected expression', () => {
-    const state = runConsole(initialConsole, fakeRun, 'NOSUCH(1)');
+    const state = runConsole(initialConsole, fakeRun, 'NOSUCH(1)', 45296);
     expect(state.entries.at(0)?.error).toBe('ERROR: UNDEFINED NAME NOSUCH');
     expect(state.entries.at(0)?.result).toBeNull();
   });
 
   it('shows a core fault for a success that does not parse', () => {
-    const state = runConsole(initialConsole, fakeRun, 'BROKEN');
+    const state = runConsole(initialConsole, fakeRun, 'BROKEN', 45296);
     expect(state.entries.at(0)?.error).toBe('ERROR: CORE FAULT');
   });
 
   it('appends nothing for an empty expression', () => {
-    expect(runConsole(initialConsole, fakeRun, '   ')).toBe(initialConsole);
+    expect(runConsole(initialConsole, fakeRun, '   ', 45296)).toBe(initialConsole);
   });
 });
 
 describe('toggleConsoleValue', () => {
   const withEntry = (): ConsoleState =>
-    runConsole(initialConsole, fakeRun, 'CONS(1, CONS(2, NIL))');
+    runConsole(initialConsole, fakeRun, 'CONS(1, CONS(2, NIL))', 45296);
 
   it('expands the result against the entry’s own program and halt', () => {
     const opened = toggleConsoleValue(withEntry(), fakeInspectValue, 0, 'S 0');
@@ -96,7 +97,7 @@ describe('toggleConsoleValue', () => {
   });
 
   it('leaves an error entry and a missing entry untouched', () => {
-    const withError = runConsole(initialConsole, fakeRun, 'NOSUCH(1)');
+    const withError = runConsole(initialConsole, fakeRun, 'NOSUCH(1)', 45296);
     expect(toggleConsoleValue(withError, fakeInspectValue, 0, 'S 0')).toBe(withError);
     const state = withEntry();
     expect(toggleConsoleValue(state, fakeInspectValue, 5, 'S 0')).toBe(state);

@@ -98,6 +98,14 @@ spec = do
       enter emptyDictionary "DEF F(TAIL) = 1"
         `shouldBe` Left (BuiltinRedefined "TAIL")
 
+    it "rejects a definition under the clock's name, and a parameter of it" $ do
+      enter emptyDictionary "DEF TIME(X) = X"
+        `shouldBe` Left (BuiltinRedefined "TIME")
+      enter emptyDictionary "LET TIME = 1"
+        `shouldBe` Left (BuiltinRedefined "TIME")
+      enter emptyDictionary "DEF F(TIME) = 1"
+        `shouldBe` Left (BuiltinRedefined "TIME")
+
     it "rejects a repeated parameter" $ do
       enter emptyDictionary "DEF F(X, X) = X"
         `shouldBe` Left (RepeatedParameter "F" "X")

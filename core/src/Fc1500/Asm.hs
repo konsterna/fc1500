@@ -306,6 +306,7 @@ dispatchInstruction lineNo mnemonic operands =
     "CAR" -> nullary Car
     "CDR" -> nullary Cdr
     "ATOM" -> nullary Atom
+    "TIME" -> nullary Time
     "STOP" -> nullary Stop
     _ -> Left (UnknownMnemonic lineNo mnemonic)
   where
@@ -544,6 +545,7 @@ renderInstruction labels instruction =
     Car -> "CAR"
     Cdr -> "CDR"
     Atom -> "ATOM"
+    Time -> "TIME"
     Stop -> "STOP"
   where
     labelFor body = fromMaybe "b0" (lookup body labels)

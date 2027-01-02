@@ -2,7 +2,7 @@
 
 This document is the entry point for the specifications of the FLAT FC-1500, the FUNDAMENTAL language, the functional assembly and the program file format.
 
-Versions of the four streams (ADR 0005): implementation 0.7.0; assembly specification 0.1.0 (sections 1 and 2); FUNDAMENTAL language specification 0.1.0 (section 3); file format 0.1.0 (section 4). Each section is filled in by the milestone that owns it, before the implementation that depends on it. As of milestone 0.7.0 the six sections are complete and stand as the v1 candidates: the text the 1.0.0 freeze adopts, section by section, is this text, amended only where a defect is found and recorded.
+Versions of the four streams (ADR 0005): implementation 0.7.0; assembly specification 0.2.0 (sections 1 and 2); FUNDAMENTAL language specification 0.2.0 (section 3); file format 0.1.0 (section 4). Each section is filled in by the milestone that owns it, before the implementation that depends on it. As of milestone 0.7.0 the six sections are complete and stand as the v1 candidates: the text the 1.0.0 freeze adopts, section by section, is this text, amended only where a defect is found and recorded, and by the additions of milestone 0.8.0, which closes the gaps the pre-freeze review against the reference machine found — the clock (sections 1, 2, 3 and 5) among them.
 
 The founding decisions behind this specification are recorded as ADRs: the product name and homage (ADR 0001), the SECD machine (ADR 0002), the role of FUNDAMENTAL and the file format (ADR 0003), the rendering split (ADR 0004), and the independent versioning of the implementation, this specification's language and assembly parts, and the file format (ADR 0005).
 

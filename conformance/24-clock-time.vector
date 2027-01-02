@@ -1,0 +1,10 @@
+; The clock reading is a run input (SPEC 1.4): TIME pushes
+; the reading the vector's clock field states.
+name: clock-time
+expect: halt 45296
+steps: 2
+cells: 0
+clock: 45296
+
+TIME
+STOP

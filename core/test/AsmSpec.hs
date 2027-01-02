@@ -92,6 +92,10 @@ spec = do
       assemble "; a comment\r\n\r\nLDC 1 ; trailing\r\nSTOP\r\n"
         `shouldBe` Right [Ldc (VInt 1), Stop]
 
+    it "assembles and disassembles TIME" $ do
+      assemble "TIME\nSTOP\n" `shouldBe` Right [Time, Stop]
+      disassemble [Time, Stop] `shouldBe` Right "TIME\nSTOP\n"
+
     it "shares a block named by two LDF instructions" $ do
       let text =
             "LDF b\nLDF b\nSTOP\n\nb:\n  LDC 1\n  RTN\n"

@@ -43,12 +43,17 @@ import Fc1500.Value
     isLiteral,
   )
 
--- | The run configuration: the budgets of SPEC 1.4.
+-- | The run configuration: the budgets of SPEC 1.4 and the
+-- run's clock reading.
 data Config = Config
   { -- | The heap cell budget (SPEC 1.2).
     configCellBudget :: Int,
     -- | The optional reduction step budget.
-    configStepBudget :: Maybe Int
+    configStepBudget :: Maybe Int,
+    -- | The clock reading for the run: the seconds since
+    -- midnight the machine's clock showed when the run began
+    -- (SPEC 1.4). Fixed for the whole run; TIME pushes it.
+    configClock :: Integer
   }
   deriving (Eq, Show)
 
@@ -57,13 +62,14 @@ data Config = Config
 defaultCellBudget :: Int
 defaultCellBudget = 1300
 
--- | The default configuration: the default cell budget and no
--- step budget.
+-- | The default configuration: the default cell budget, no
+-- step budget, and a clock reading of zero (midnight).
 defaultConfig :: Config
 defaultConfig =
   Config
     { configCellBudget = defaultCellBudget,
-      configStepBudget = Nothing
+      configStepBudget = Nothing,
+      configClock = 0
     }
 
 -- | The cell budget with the heap expansion module fitted
@@ -78,7 +84,8 @@ expandedConfig :: Config
 expandedConfig =
   Config
     { configCellBudget = expandedCellBudget,
-      configStepBudget = Nothing
+      configStepBudget = Nothing,
+      configClock = 0
     }
 
 -- | A named machine fault (SPEC 1.4). Every way a run can fail
@@ -379,6 +386,12 @@ execute config instruction rest state =
               { stateStack = VBool (not (isPair value)) : stack',
                 stateControl = rest
               }
+    Time ->
+      continue
+        state
+          { stateStack = VInt (configClock config) : stateStack state,
+            stateControl = rest
+          }
     Stop -> haltFromStack state
 
 -- | Whether a value is a pair.

@@ -52,10 +52,13 @@
 --   plotter's trace print (SPEC 5.9): the trace's lines, or
 --   the error line; always a success, for the same reason.
 --
--- The budget argument of evaluate and inspect is the cell
--- budget the shell's expansion module state selects (SPEC
--- 5.8): the expanded budget answers with the expanded
--- configuration, anything else with the default.
+-- The last argument of the budgeted operations is the
+-- run's configuration text (ADR 0018): the cell budget the
+-- shell's expansion module state selects (SPEC 5.8), a
+-- space, and the run's clock reading in seconds since
+-- midnight (SPEC 1.4). A bare budget text means the
+-- default reading. The expanded budget answers with the
+-- expanded configuration, anything else with the default.
 --
 -- Each returns @{ ok: true, text }@ with the display text of
 -- the result (for checkDefinition, the definition's name; for
@@ -86,7 +89,7 @@ import Fc1500.Inspect
     valueTreeText,
     watchRunQuery,
   )
-import Fc1500.Machine (Config, defaultConfig, expandedCellBudget, expandedConfig)
+import Fc1500.Machine (Config (..), defaultConfig, expandedCellBudget, expandedConfig)
 import Fc1500.Plot (expressionTree, traceExpression)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
 import GHC.JS.Foreign.Callback (Callback, syncCallback1', syncCallback2', syncCallback3')
@@ -167,6 +170,24 @@ budgetConfig text =
       | Text.null rest && count == expandedCellBudget -> expandedConfig
     _ -> defaultConfig
 
+-- | The configuration a run argument selects (ADR 0018):
+-- the budget configuration above, with the run's clock
+-- reading (SPEC 1.4) the text may carry after the budget,
+-- separated by one space. A bare budget text, or a reading
+-- that does not parse, means the default reading.
+runConfig :: Text -> Config
+runConfig text = base {configClock = clock}
+  where
+    (budgetText, rest) = Text.break (== ' ') text
+    base = budgetConfig budgetText
+    clock =
+      case Text.stripPrefix " " rest of
+        Just digits ->
+          case TextRead.decimal digits of
+            Right (count, leftover) | Text.null leftover -> count
+            _ -> 0
+        Nothing -> 0
+
 -- | A value only Haskell computes here: the browser displays it,
 -- so a correct page proves the compiled core actually ran.
 factorial :: Int -> Int
@@ -186,7 +207,7 @@ main = do
     syncCallback3' $ \definitions expression budget ->
       respond
         ( evaluateExpression
-            (budgetConfig (fromText budget))
+            (runConfig (fromText budget))
             (fromText definitions)
             (fromText expression)
         )
@@ -202,7 +223,7 @@ main = do
         ( fmap
             snapshotText
             ( inspectSource
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText source)
                 (parseSteps (fromText steps))
             )
@@ -214,7 +235,7 @@ main = do
             Nothing -> Left "ERROR: NO SUCH VALUE"
             Just (count, address) ->
               valueTreeText
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText source)
                 count
                 address
@@ -228,7 +249,7 @@ main = do
         ( fmap
             snapshotText
             ( stepOverSource
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText source)
                 (parseSteps (fromText steps))
             )
@@ -239,7 +260,7 @@ main = do
         ( fmap
             snapshotText
             ( stepOutSource
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText source)
                 (parseSteps (fromText steps))
             )
@@ -250,7 +271,7 @@ main = do
         ( fmap
             consoleRunText
             ( evaluateForConsole
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText definitions)
                 (fromText expression)
             )
@@ -261,7 +282,7 @@ main = do
         ( fmap
             snapshotText
             ( watchRunQuery
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText source)
                 (fromText query)
             )
@@ -277,7 +298,7 @@ main = do
       respond
         ( Right
             ( traceExpression
-                (budgetConfig (fromText budget))
+                (runConfig (fromText budget))
                 (fromText definitions)
                 (fromText expression)
             )

@@ -359,3 +359,20 @@ spec = do
       case run [Add, Stop] of
         Faulted (StackUnderflow Add) -> pure ()
         other -> expectationFailure ("expected StackUnderflow, got " <> show other)
+
+  describe "TIME" $ do
+    it "pushes the run's clock reading" $ do
+      haltedValue (runWith (defaultConfig {configClock = 45296}) [Time, Stop])
+        `shouldBe` VInt 45296
+
+    it "pushes zero under the default configuration" $ do
+      haltedValue (run [Time, Stop]) `shouldBe` VInt 0
+
+    it "gives the same reading throughout a run" $ do
+      haltedValue (runWith (defaultConfig {configClock = 100}) [Time, Time, Eq, Stop])
+        `shouldBe` VBool True
+
+    it "counts one step and no cells" $ do
+      case runWith (defaultConfig {configClock = 7}) [Time, Stop] of
+        Halted _ steps cells _ -> (steps, cells) `shouldBe` (2, 0)
+        other -> expectationFailure ("expected a halt, got " <> show other)

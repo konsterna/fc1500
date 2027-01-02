@@ -110,6 +110,8 @@ data Instruction
     Cdr
   | -- | Push whether the value on top of the stack is not a pair.
     Atom
+  | -- | Push the run's clock reading (SPEC 1.4).
+    Time
   | -- | Halt with the value on top of the stack.
     Stop
   deriving (Eq, Show)

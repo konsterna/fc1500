@@ -43,8 +43,8 @@ import Fc1500.Value (Code, Instruction (..), Value (..))
 -- the dictionary errors. (Text errors are the parser's;
 -- run-time failures are the machine's faults.)
 data CompileError
-  = -- | A definition under a built-in name (CONS, HEAD or
-    -- TAIL), or a parameter of one of those names.
+  = -- | A definition under a built-in name (CONS, HEAD,
+    -- TAIL or TIME), or a parameter of one of those names.
     BuiltinRedefined Text
   | -- | A DEF with a repeated parameter: the function and
     -- the parameter.
@@ -79,6 +79,17 @@ emptyDictionary = Dictionary Map.empty
 builtinNames :: [Text]
 builtinNames = ["CONS", "HEAD", "TAIL"]
 
+-- | The built-in value's name (SPEC 3.6): TIME is not a
+-- function but the run's clock reading.
+clockName :: Text
+clockName = "TIME"
+
+-- | Every name the language reserves for a built-in, the
+-- functions and the clock's value alike: none of them may
+-- be defined or taken as a parameter (SPEC 3.7).
+reservedNames :: [Text]
+reservedNames = clockName : builtinNames
+
 definitionName :: Definition -> Text
 definitionName (ValueDef name _) = name
 definitionName (FunctionDef name _ _) = name
@@ -97,7 +108,7 @@ firstDuplicate (x : rest)
 -- definition and leave the dictionary unchanged.
 enterDefinition :: Dictionary -> Definition -> Either CompileError Dictionary
 enterDefinition (Dictionary defs) definition
-  | name `elem` builtinNames = Left (BuiltinRedefined name)
+  | name `elem` reservedNames = Left (BuiltinRedefined name)
   | otherwise = case definition of
       ValueDef _ _ -> Right (Dictionary (Map.insert name definition defs))
       FunctionDef _ params _
@@ -108,7 +119,7 @@ enterDefinition (Dictionary defs) definition
     name = definitionName definition
     findBuiltin [] = Nothing
     findBuiltin (param : rest)
-      | param `elem` builtinNames = Just param
+      | param `elem` reservedNames = Just param
       | otherwise = findBuiltin rest
 
 -- | Compile an expression against the dictionary (SPEC
@@ -230,18 +241,21 @@ compileExpr ctx expr = case expr of
     pure (code ++ [Sel [Ldc (VBool False), Join] [Ldc (VBool True), Join]])
 
 compileName :: Context -> Text -> Either CompileError Code
-compileName ctx name = case elemIndex name (contextParams ctx) of
-  Just index -> pure [Ld index]
-  Nothing -> case Map.lookup name (contextDefs ctx) of
-    Just (FunctionDef {}) -> Left (FunctionUsedAsValue name)
-    Just (ValueDef _ _) ->
-      pure ([Ld (dictIndex ctx)] ++ fetchEntry ctx name ++ [Ap])
-    Nothing
-      | name `elem` builtinNames -> Left (FunctionUsedAsValue name)
-      | otherwise -> Left (UndefinedName name)
+compileName ctx name
+  | name == clockName = pure [Time]
+  | otherwise = case elemIndex name (contextParams ctx) of
+      Just index -> pure [Ld index]
+      Nothing -> case Map.lookup name (contextDefs ctx) of
+        Just (FunctionDef {}) -> Left (FunctionUsedAsValue name)
+        Just (ValueDef _ _) ->
+          pure ([Ld (dictIndex ctx)] ++ fetchEntry ctx name ++ [Ap])
+        Nothing
+          | name `elem` builtinNames -> Left (FunctionUsedAsValue name)
+          | otherwise -> Left (UndefinedName name)
 
 compileCall :: Context -> Text -> [Expr] -> Either CompileError Code
 compileCall ctx name args
+  | name == clockName = Left (ValueAppliedAsFunction name)
   | name `elem` contextParams ctx = Left (ValueAppliedAsFunction name)
   | name `elem` builtinNames = compileBuiltin ctx name args
   | otherwise = case Map.lookup name (contextDefs ctx) of

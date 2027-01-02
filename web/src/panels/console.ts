@@ -1,4 +1,4 @@
-import { loadConsoleRun, loadInspectValue } from '../core';
+import { liveClockSeconds, loadConsoleRun, loadInspectValue } from '../core';
 import {
   initialConsole,
   runConsole,
@@ -23,8 +23,14 @@ export const mountConsole = (
   currentDefinitions: () => string,
   currentBudget: () => string,
 ): void => {
-  const run = loadConsoleRun(currentDefinitions, currentBudget);
-  const inspectValue = loadInspectValue(currentBudget);
+  // Each entry takes the live clock reading when it is
+  // submitted and keeps it (SPEC 5.7): the run call reads
+  // the reading the submit is about to record, and an
+  // expansion reads the expanded entry's own reading.
+  let entryClock = 0;
+  let toggleClock = 0;
+  const run = loadConsoleRun(currentDefinitions, currentBudget, () => entryClock);
+  const inspectValue = loadInspectValue(currentBudget, () => toggleClock);
   const holder: { state: ConsoleState } = { state: initialConsole };
   const section = document.createElement('section');
   section.classList.add('console');
@@ -63,6 +69,7 @@ export const mountConsole = (
       const rowsFor = makeValueRows(
         () => entry,
         (path) => {
+          toggleClock = entry.clock;
           holder.state = toggleConsoleValue(holder.state, inspectValue, index, path);
           render();
         },
@@ -75,7 +82,8 @@ export const mountConsole = (
     history.replaceChildren(...nodes);
   };
   const submit = (): void => {
-    holder.state = runConsole(holder.state, run, input.value);
+    entryClock = liveClockSeconds();
+    holder.state = runConsole(holder.state, run, input.value, entryClock);
     input.value = '';
     render();
   };

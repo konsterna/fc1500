@@ -102,6 +102,13 @@ spec = do
           snapshotSteps snap `shouldBe` 77
           snapshotCells snap `shouldBe` 8
 
+    it "runs under the configuration's clock reading" $ do
+      case inspectSource (defaultConfig {configClock = 45296}) "TIME\nSTOP\n" 2 of
+        Left err -> fail (Text.unpack err)
+        Right snap -> do
+          snapshotStatus snap `shouldBe` SnapshotHalted "45296"
+          snapshotSteps snap `shouldBe` 2
+
     it "stops at the halt however far it is asked to step" $ do
       case assemble factorialProgram of
         Left err -> fail (show err)
@@ -470,7 +477,8 @@ checkVectorAgreement file vector =
             defaultConfig
               { configCellBudget =
                   fromMaybe (configCellBudget defaultConfig) (vectorCellBudget vector),
-                configStepBudget = vectorStepBudget vector
+                configStepBudget = vectorStepBudget vector,
+                configClock = maybe (configClock defaultConfig) toInteger (vectorClock vector)
               }
           snap = inspectSteps config code 1000000
        in case (snapshotStatus snap, vectorExpect vector) of
