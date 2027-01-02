@@ -9,7 +9,8 @@ export default defineConfig({
     // unit-tested; the shell is exercised by the browser scenario,
     // not by unit coverage.
     coverage: {
-      provider: 'v8', enabled: true, reporter: ['text', 'json-summary'], include: ['src/**/*.ts'], exclude: ['src/**/*.test.ts', 'src/**/types.ts', 'src/main.ts', 'src/deviceview.ts', 'src/workbench.ts', 'src/panels/**/*.ts'],
+      provider: 'v8', enabled: true, reporter: ['text', 'json-summary'], include: ['src/**/*.ts'], exclude: ['src/**/*.test.ts', 'src/**/types.ts', 'src/main.ts', 'src/deviceview.ts', 'src/workbench.ts',
+        'src/sourceeditor.ts', 'src/panels/**/*.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 }
     }
   }

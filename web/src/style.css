@@ -293,39 +293,6 @@ body {
   margin: 0 0 0.4rem;
 }
 
-.inspector textarea {
-  box-sizing: border-box;
-  width: 100%;
-  font-family: ui-monospace, monospace;
-  font-size: 14px;
-  line-height: 22px;
-  padding: 12px 14px;
-  tab-size: 2;
-  caret-color: #7aa7f0;
-  background-color: #1b1c20;
-  /* A rule under every line of code, aligned to the line
-     height and scrolling with the text, so the program
-     reads as lines of code rather than a block of prose. */
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 21px,
-    rgba(230, 228, 220, 0.05) 21px,
-    rgba(230, 228, 220, 0.05) 22px
-  );
-  background-position: 0 12px;
-  background-attachment: local;
-}
-
-.inspector textarea::selection {
-  background: rgba(47, 111, 221, 0.45);
-}
-
-.inspector textarea:focus {
-  outline: 1px solid #2f6fdd;
-  outline-offset: -1px;
-}
-
 .inspector-controls {
   display: flex;
   flex-wrap: wrap;
@@ -354,7 +321,11 @@ body {
 
 .inspector-registers {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* minmax(0, ...): a register's contents - a code view's
+     longest line above all - must never widen its column;
+     the four registers stand equal and each scrolls
+     inside its own box. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   height: 12.5rem;
 }
@@ -365,20 +336,17 @@ body {
   min-height: 0;
 }
 
-.inspector-registers pre {
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  margin: 0;
-  padding: 0.6rem;
+.inspector-code-host {
+  display: flex;
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  border: 1px solid #3a3b42;
-  border-radius: 6px;
-  background: #26272c;
-  white-space: pre-wrap;
-  word-break: break-word;
+  min-width: 0;
+}
+
+.inspector-code-host .cm-editor {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 
 .inspector-registers .inspector-values {
@@ -431,7 +399,12 @@ body {
   overflow-wrap: anywhere;
 }
 
-.inspector-toggle {
+/* The selector carries the panel's button rule in it on
+   purpose: that rule (a class and an element) outweighs a
+   lone class, and the toggle must stay a bare marker, not
+   a small button - a button-sized toggle starves the
+   value beside it of width. */
+.workbench-panel button.inspector-toggle {
   flex: none;
   background: none;
   border: none;
@@ -479,26 +452,8 @@ body {
   margin-top: 1rem;
 }
 
-.inspector-listing {
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  padding: 0.6rem 0;
-  border: 1px solid #3a3b42;
-  border-radius: 6px;
-  background: #26272c;
-  overflow: auto;
+.inspector-listing .cm-editor {
   max-height: 16rem;
-  white-space: pre;
-}
-
-.inspector-listing-line {
-  padding: 0 0.6rem;
-}
-
-.inspector-listing-line.current {
-  background: #2f6fdd;
-  color: #ffffff;
 }
 
 .console-history {
