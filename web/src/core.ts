@@ -63,6 +63,15 @@ export const loadInspect = (currentBudget: () => string): InspectFunction => {
   return (source, steps) => call(bridge?.inspect, source, steps, currentBudget());
 };
 
+/** The value-tree bridge call (SPEC 5.7): a program text and a query - a step count and a value address in one text, as the bridge packs them (ADR 0012) - answered by a tree text or an error line. */
+export type InspectValueFunction = (source: string, query: string) => CoreResult;
+
+/** The inspectValue call the page booted with, read from the bridge global; the budget is read at each call, as the inspector's is. */
+export const loadInspectValue = (currentBudget: () => string): InspectValueFunction => {
+  const bridge = globalThis.fc1500;
+  return (source, query) => call(bridge?.inspectValue, source, query, currentBudget());
+};
+
 /** The program file check of SPEC 4.3: a file's text, answered by its definition count or an error line. */
 export type CheckProgramFunction = (source: string) => CoreResult;
 

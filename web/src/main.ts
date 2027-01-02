@@ -25,7 +25,14 @@ import {
   setExpansion,
   type Session,
 } from './session';
-import { loadCheckProgram, loadCore, loadInspect, loadPlotTrace, loadPlotTree } from './core';
+import {
+  loadCheckProgram,
+  loadCore,
+  loadInspect,
+  loadInspectValue,
+  loadPlotTrace,
+  loadPlotTree,
+} from './core';
 import { LIBRARY } from './library';
 import { GUIDE_STEPS, runGuideStep } from './guide';
 import { EMPTY_PAPER, appendText, type Paper } from './plotter';
@@ -33,7 +40,6 @@ import { attemptLoad, savedText } from './programfile';
 import {
   createInspector,
   DEFAULT_SOURCE,
-  frameDetail,
   frameHeadline,
   pause,
   refresh,
@@ -43,6 +49,7 @@ import {
   setSource,
   startRun,
   stepOnce,
+  toggleValue,
   type InspectorState,
   type Snapshot,
 } from './inspector';
@@ -411,6 +418,7 @@ const mountGuide = (
 
 const mountInspector = (root: Element, currentBudget: () => string): void => {
   const inspect = loadInspect(currentBudget);
+  const inspectValue = loadInspectValue(currentBudget);
   const holder: { state: InspectorState } = {
     state: refresh(createInspector(DEFAULT_SOURCE), inspect),
   };
@@ -454,8 +462,21 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
     registers.append(box);
     return pre;
   };
-  const stackPre = makeRegister('inspector-s', 'S');
-  const envPre = makeRegister('inspector-e', 'E');
+  // The stack and environment are expandable values (SPEC
+  // 5.7), not register texts: each is a box of value rows.
+  const makeValueRegister = (id: string, label: string): HTMLDivElement => {
+    const box = document.createElement('div');
+    const caption = document.createElement('h3');
+    caption.append(document.createTextNode(label));
+    const values = document.createElement('div');
+    values.setAttribute('id', id);
+    values.classList.add('inspector-values');
+    box.append(caption, values);
+    registers.append(box);
+    return values;
+  };
+  const stackBox = makeValueRegister('inspector-s', 'S');
+  const envBox = makeValueRegister('inspector-e', 'E');
   const controlPre = makeRegister('inspector-c', 'C');
   // The dump (SPEC 5.7) is a list of frames, not a register
   // text: one button per frame, and under it the selected
@@ -466,20 +487,112 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   const framesBox = document.createElement('div');
   framesBox.setAttribute('id', 'inspector-d');
   framesBox.classList.add('inspector-frames');
-  const frameDetailPre = document.createElement('pre');
-  frameDetailPre.setAttribute('id', 'inspector-frame-detail');
-  dumpBox.append(dumpCaption, framesBox, frameDetailPre);
+  const frameDetailBox = document.createElement('div');
+  frameDetailBox.setAttribute('id', 'inspector-frame-detail');
+  frameDetailBox.classList.add('inspector-values');
+  dumpBox.append(dumpCaption, framesBox, frameDetailBox);
   registers.append(dumpBox);
   section.append(heading, source, controls, status, registers);
   root.append(section);
+
+  // The rows of one value and, while its path is open, of
+  // its components under it (SPEC 5.7). A root's expandable
+  // is unknown until its tree is fetched; a component's is
+  // stated by its line in the parent's tree.
+  const valueRows = (
+    path: string,
+    display: string,
+    address: number | null,
+    expandable: boolean | null,
+    reference: boolean,
+    depth: number,
+  ): HTMLElement[] => {
+    const state = holder.state;
+    const node = state.valueNodes[path];
+    const open = state.expanded.includes(path);
+    const mayOpen =
+      node === undefined ? expandable !== false && !reference : node.children.length > 0;
+    const row = document.createElement('div');
+    row.classList.add('inspector-value');
+    if (reference) {
+      row.classList.add('inspector-reference');
+    }
+    row.style.paddingLeft = `${String(depth * 1.25)}rem`;
+    if (mayOpen) {
+      const toggle = document.createElement('button');
+      toggle.setAttribute('type', 'button');
+      toggle.classList.add('inspector-toggle');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.setAttribute('aria-label', open ? 'Collapse value' : 'Expand value');
+      blurOnClick(toggle);
+      toggle.addEventListener('click', () => {
+        holder.state = toggleValue(holder.state, inspectValue, path);
+        render();
+      });
+      row.append(toggle);
+    }
+    const text = document.createElement('span');
+    text.append(document.createTextNode(display));
+    row.append(text);
+    const knownAddress = address ?? node?.address ?? null;
+    if (knownAddress !== null) {
+      const addr = document.createElement('span');
+      addr.classList.add('inspector-address');
+      addr.append(document.createTextNode(`@${String(knownAddress)}`));
+      row.append(addr);
+    }
+    if (!open || node === undefined) {
+      return [row];
+    }
+    const childRows = node.children.flatMap((child) =>
+      valueRows(
+        `${path} ${child.step}`,
+        child.display,
+        child.address,
+        child.expandable,
+        child.reference,
+        depth + 1,
+      ),
+    );
+    return [row, ...childRows];
+  };
+
+  // The root rows of a register's values, each named by the
+  // place the given function builds for its index.
+  const rootRows = (
+    entries: readonly string[],
+    place: (index: number) => string,
+  ): HTMLElement[] =>
+    entries.flatMap((display, index) => valueRows(place(index), display, null, null, false, 0));
+
+  const fillValueBox = (box: HTMLElement, rows: HTMLElement[], empty: boolean): void => {
+    if (empty) {
+      const line = document.createElement('div');
+      line.classList.add('inspector-line');
+      line.append(document.createTextNode('(empty)'));
+      box.replaceChildren(line);
+      return;
+    }
+    box.replaceChildren(...rows);
+  };
 
   let timer: number | undefined;
   const render = (): void => {
     const state = holder.state;
     status.textContent =
       state.error ?? (state.snapshot === null ? '' : inspectorStatusText(state.snapshot));
-    stackPre.textContent = registerText(state.snapshot?.stack);
-    envPre.textContent = registerText(state.snapshot?.env);
+    const stack = state.snapshot?.stack ?? [];
+    const env = state.snapshot?.env ?? [];
+    fillValueBox(
+      stackBox,
+      rootRows(stack, (index) => `S ${String(index)}`),
+      stack.length === 0,
+    );
+    fillValueBox(
+      envBox,
+      rootRows(env, (index) => `E ${String(index)}`),
+      env.length === 0,
+    );
     controlPre.textContent = registerText(state.snapshot?.control);
     const frames = state.snapshot?.dump ?? [];
     const buttons = frames.map((frame, index) => {
@@ -500,7 +613,21 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
     });
     framesBox.replaceChildren(...buttons);
     const selected = frames.at(state.selectedFrame);
-    frameDetailPre.textContent = selected === undefined ? '' : frameDetail(selected);
+    const detailRows: HTMLElement[] = [];
+    if (selected !== undefined) {
+      const frameIndex = state.selectedFrame;
+      detailRows.push(
+        ...rootRows(selected.stack, (index) => `D ${String(frameIndex)} S ${String(index)}`),
+        ...rootRows(selected.env, (index) => `D ${String(frameIndex)} E ${String(index)}`),
+      );
+      selected.control.forEach((instruction) => {
+        const line = document.createElement('div');
+        line.classList.add('inspector-line');
+        line.append(document.createTextNode(`C ${instruction}`));
+        detailRows.push(line);
+      });
+    }
+    fillValueBox(frameDetailBox, detailRows, detailRows.length === 0);
   };
   const stopTimer = (): void => {
     if (timer !== undefined) {

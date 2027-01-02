@@ -208,6 +208,54 @@ body {
   color: #ffffff;
 }
 
+.inspector-values {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  padding: 0.6rem;
+  min-height: 6rem;
+  border: 1px solid #b9b4a8;
+  border-radius: 6px;
+  background: #f4f2ec;
+  overflow-x: auto;
+}
+
+.inspector-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.inspector-value > span {
+  overflow-wrap: anywhere;
+}
+
+.inspector-toggle {
+  flex: none;
+  background: none;
+  border: none;
+  padding: 0 0.1rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.inspector-toggle::before {
+  content: '▸';
+}
+
+.inspector-toggle[aria-expanded='true']::before {
+  content: '▾';
+}
+
+.inspector-address {
+  color: #6b675c;
+}
+
+.inspector-reference {
+  color: #6b675c;
+}
+
 .device {
   position: relative;
   max-width: 1170px;
