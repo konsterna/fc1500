@@ -11,6 +11,7 @@ import { mountGuide } from './panels/guide';
 import { mountInspector } from './panels/inspector';
 import { mountExpansion, mountLibrary, mountProgramFile } from './panels/program';
 import { mountPlotter } from './panels/plotter';
+import { blurOnClick } from './panels/shared';
 import { budgetOf } from './session';
 
 /**
@@ -24,7 +25,8 @@ import { budgetOf } from './session';
  * splitters. The device mounts first, outside the dock,
  * because the guide, library, program file and plotter
  * panes read its session; its pane then adopts the mounted
- * element, with the expansion control under the machine.
+ * element, with the expansion module in a settings dialog
+ * the pane's gear opens.
  * The default layout: the device centered, the inspector
  * to the right, the console below with the plotter tabbed
  * behind it, and the guide to the left with the library
@@ -73,8 +75,43 @@ const makePanel = (mount: (element: HTMLElement) => void): IContentRenderer => {
 export const mountWorkbench = (root: Element): void => {
   const deviceHost = document.createElement('div');
   deviceHost.classList.add('device-pane');
+  // A toolbar stands over the machine: the heap size at its
+  // left, and at its right edge the gear that opens the
+  // device's settings dialog - the expansion module.
+  const toolbar = document.createElement('div');
+  toolbar.classList.add('device-toolbar');
+  const statusSlot = document.createElement('span');
+  statusSlot.classList.add('device-toolbar-status');
+  const settingsButton = document.createElement('button');
+  settingsButton.setAttribute('id', 'device-settings');
+  settingsButton.setAttribute('type', 'button');
+  settingsButton.setAttribute('aria-label', 'Device settings');
+  settingsButton.classList.add('device-settings-button');
+  settingsButton.append(document.createTextNode('⚙'));
+  blurOnClick(settingsButton);
+  toolbar.append(statusSlot, settingsButton);
+  deviceHost.append(toolbar);
   const device = mountDevice(deviceHost);
-  mountExpansion(deviceHost, device.holder, device.dispatch);
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('id', 'device-settings-dialog');
+  dialog.classList.add('settings-dialog');
+  mountExpansion(dialog, statusSlot, device.holder, device.dispatch);
+  const closeRow = document.createElement('div');
+  closeRow.classList.add('settings-dialog-actions');
+  const closeButton = document.createElement('button');
+  closeButton.setAttribute('id', 'device-settings-close');
+  closeButton.setAttribute('type', 'button');
+  closeButton.append(document.createTextNode('Close'));
+  blurOnClick(closeButton);
+  closeRow.append(closeButton);
+  dialog.append(closeRow);
+  deviceHost.append(dialog);
+  settingsButton.addEventListener('click', () => {
+    dialog.showModal();
+  });
+  closeButton.addEventListener('click', () => {
+    dialog.close();
+  });
   const budget = (): string => budgetOf(device.holder.session);
 
   const container = document.createElement('div');

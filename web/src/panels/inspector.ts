@@ -70,6 +70,16 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   section.classList.add('inspector');
   const heading = document.createElement('h2');
   heading.append(document.createTextNode('Inspector'));
+  // The pane's groups carry captions, the way a tool
+  // window's sections do: Program over the text, Registers
+  // over the four registers, Listing over the disassembly.
+  const makeCaption = (text: string): HTMLHeadingElement => {
+    const caption = document.createElement('h3');
+    caption.classList.add('pane-caption');
+    caption.append(document.createTextNode(text));
+    return caption;
+  };
+  const programCaption = makeCaption('Program');
   const source = document.createElement('textarea');
   source.setAttribute('id', 'inspector-source');
   source.setAttribute('rows', '14');
@@ -126,11 +136,13 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   scrub.classList.add('inspector-scrub');
   const status = document.createElement('p');
   status.setAttribute('id', 'inspector-status');
+  const registersCaption = makeCaption('Registers');
   const registers = document.createElement('div');
   registers.classList.add('inspector-registers');
   const makeRegister = (id: string, label: string): HTMLPreElement => {
     const box = document.createElement('div');
     const caption = document.createElement('h3');
+    caption.classList.add('pane-caption');
     caption.append(document.createTextNode(label));
     const pre = document.createElement('pre');
     pre.setAttribute('id', id);
@@ -143,6 +155,7 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   const makeValueRegister = (id: string, label: string): HTMLDivElement => {
     const box = document.createElement('div');
     const caption = document.createElement('h3');
+    caption.classList.add('pane-caption');
     caption.append(document.createTextNode(label));
     const values = document.createElement('div');
     values.setAttribute('id', id);
@@ -159,6 +172,7 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   // frame's saved registers.
   const dumpBox = document.createElement('div');
   const dumpCaption = document.createElement('h3');
+  dumpCaption.classList.add('pane-caption');
   dumpCaption.append(document.createTextNode('D'));
   const framesBox = document.createElement('div');
   framesBox.setAttribute('id', 'inspector-d');
@@ -171,13 +185,24 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   // The listing (SPEC 5.7): the program in canonical
   // disassembly, with the current instruction marked.
   const listingWrap = document.createElement('div');
-  const listingCaption = document.createElement('h3');
-  listingCaption.append(document.createTextNode('Listing'));
+  listingWrap.classList.add('inspector-listing-wrap');
+  const listingCaption = makeCaption('Listing');
   const listingBox = document.createElement('div');
   listingBox.setAttribute('id', 'inspector-listing');
   listingBox.classList.add('inspector-listing');
   listingWrap.append(listingCaption, listingBox);
-  section.append(heading, source, controls, watchRow, status, scrub, registers, listingWrap);
+  section.append(
+    heading,
+    programCaption,
+    source,
+    controls,
+    watchRow,
+    status,
+    scrub,
+    registersCaption,
+    registers,
+    listingWrap,
+  );
   root.append(section);
 
   // One listing line: its text, and for an instruction line
