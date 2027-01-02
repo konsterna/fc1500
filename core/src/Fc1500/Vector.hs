@@ -98,6 +98,13 @@ data VectorError
     StepsWithoutHalt Int
   | -- | A cells field on a fault vector (SPEC 6.1).
     CellsWithoutHalt Int
+  | -- | A sounds field on a fault vector (SPEC 6.1).
+    SoundsWithoutHalt Int
+  | -- | A picture field on a fault vector (SPEC 6.1).
+    PictureWithoutHalt Int
+  | -- | A clock field outside the reading's range, 0 to
+    -- 86399 (SPEC 6.1, 1.4): the line and the value.
+    ClockOutOfRange Int Int
   | -- | The header is not followed by a program.
     MissingProgram
   deriving (Eq, Show)
@@ -253,6 +260,11 @@ buildVector fields program = do
   stepBudget <- budgetField "step-budget"
   cellBudget <- budgetField "cell-budget"
   clock <- integerField "clock"
+  case clock of
+    Just (field, reading)
+      | reading > 86399 ->
+          Left (ClockOutOfRange (fieldLine field) reading)
+    _ -> Right ()
   sounds <- soundsField
   picture <- pictureField
   case expectation of
@@ -266,6 +278,12 @@ buildVector fields program = do
         Nothing -> Right ()
       case lookupField "cells" fields of
         Just field -> Left (CellsWithoutHalt (fieldLine field))
+        Nothing -> Right ()
+      case lookupField "sounds" fields of
+        Just field -> Left (SoundsWithoutHalt (fieldLine field))
+        Nothing -> Right ()
+      case lookupField "picture" fields of
+        Just field -> Left (PictureWithoutHalt (fieldLine field))
         Nothing -> Right ()
   pure
     Vector

@@ -4,8 +4,9 @@
 -- runs the vectors named on the command line — files, or
 -- directories contributing every @.vector@ file in them — and
 -- reports one line per vector and a summary. The exit status
--- is zero when every vector passes, one when any fails, and
--- two for a usage error.
+-- is zero when every vector passes, one when a vector fails,
+-- and two when a file is not a vector at all (SPEC 6.3), or
+-- for a usage error.
 module Main (main) where
 
 import qualified Data.ByteString as ByteString
@@ -42,16 +43,20 @@ main = do
     _ -> do
       targets <- concat <$> mapM collectTargets args
       results <- mapM runTarget targets
-      let failures = length (filter not results)
+      let failures =
+            length (filter (/= Passed) results)
       TextIO.putStrLn
         ( Text.pack (show (length results))
             <> " vectors, "
             <> Text.pack (show failures)
             <> " failures"
         )
-      if failures == 0
-        then exitSuccess
-        else exitWith (ExitFailure 1)
+      if NotAVector `elem` results
+        then exitWith (ExitFailure 2)
+        else
+          if failures == 0
+            then exitSuccess
+            else exitWith (ExitFailure 1)
 
 -- | One command-line target: a vector file to run, or a
 -- problem to report.
@@ -82,21 +87,25 @@ collectTargets path = do
         then pure [VectorFile path]
         else pure [TargetProblem ("no such file or directory: " <> Text.pack path)]
 
--- | Run one target, print its line, and return whether it
--- passed.
-runTarget :: Target -> IO Bool
+-- | How one target ended: a pass, a failed vector, or a
+-- file that is not a vector at all (SPEC 6.3).
+data TargetResult = Passed | Failed | NotAVector
+  deriving (Eq)
+
+-- | Run one target, print its line, and return how it ended.
+runTarget :: Target -> IO TargetResult
 runTarget target =
   case target of
     TargetProblem problem -> do
       TextIO.putStrLn ("ERROR " <> problem)
-      pure False
+      pure Failed
     VectorFile path -> do
       bytes <- ByteString.readFile path
       case Encoding.decodeUtf8' bytes of
         Left _ -> do
           TextIO.putStrLn
             ("ERROR " <> Text.pack path <> ": not valid UTF-8")
-          pure False
+          pure NotAVector
         Right text ->
           case parseVector text of
             Left err -> do
@@ -106,12 +115,12 @@ runTarget target =
                     <> ": "
                     <> Text.pack (show err)
                 )
-              pure False
+              pure NotAVector
             Right vector ->
               case checkVector vector of
                 Nothing -> do
                   TextIO.putStrLn ("PASS " <> vectorName vector)
-                  pure True
+                  pure Passed
                 Just failure -> do
                   TextIO.putStrLn
                     ( "FAIL "
@@ -119,7 +128,7 @@ runTarget target =
                         <> ": "
                         <> describeFailure failure
                     )
-                  pure False
+                  pure Failed
 
 -- | One line describing how a run disagreed with its vector.
 describeFailure :: CheckFailure -> Text

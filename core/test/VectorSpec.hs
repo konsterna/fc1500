@@ -108,6 +108,27 @@ spec = do
       parseVector "name: x\nexpect: fault DivisionByZero\nsteps: 3\n\nSTOP\n"
         `shouldBe` Left (StepsWithoutHalt 3)
 
+    it "rejects cells on a fault vector" $ do
+      parseVector "name: x\nexpect: fault DivisionByZero\ncells: 3\n\nSTOP\n"
+        `shouldBe` Left (CellsWithoutHalt 3)
+
+    it "rejects sounds on a fault vector" $ do
+      parseVector "name: x\nexpect: fault DivisionByZero\nsounds: 440:250\n\nSTOP\n"
+        `shouldBe` Left (SoundsWithoutHalt 3)
+
+    it "rejects a picture on a fault vector" $ do
+      parseVector "name: x\nexpect: fault DivisionByZero\npicture: 0 0 0 0 0 0 0\n\nSTOP\n"
+        `shouldBe` Left (PictureWithoutHalt 3)
+
+    it "rejects a clock reading past the end of the day" $ do
+      parseVector "name: x\nexpect: halt 45296\nsteps: 2\nclock: 86400\n\nTIME\nSTOP\n"
+        `shouldBe` Left (ClockOutOfRange 4 86400)
+
+    it "accepts a clock reading at the end of the day" $ do
+      case parseVector "name: x\nexpect: halt 86399\nsteps: 2\nclock: 86399\n\nTIME\nSTOP\n" of
+        Left err -> expectationFailure ("expected a vector, got " <> show err)
+        Right vector -> vectorClock vector `shouldBe` Just 86399
+
     it "rejects a halt vector with no steps" $ do
       parseVector "name: x\nexpect: halt 1\n\nSTOP\n"
         `shouldBe` Left (MissingField "steps")

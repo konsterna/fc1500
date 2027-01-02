@@ -11,12 +11,12 @@ A field line is a key, a colon, and a value. Lines beginning with a semicolon ar
 - `name` (required): the vector's name, unique within the set. A single line of plain text.
 - `expect` (required): the required outcome, in one of the two forms of 6.2.
 - `steps` (a non-negative integer): the exact number of reduction steps the run must take. Required when the expectation is a halt, and not permitted otherwise: a faulted run's outcome reports no step count (1.4), so there would be nothing to compare.
-- `cells` (a non-negative integer): the exact number of heap cells in use when the machine halts. Optional; when present, it is compared exactly.
+- `cells` (a non-negative integer): the exact number of heap cells in use when the machine halts. Optional; when present, it is compared exactly. Not permitted when the expectation is a fault, for the reason given under `steps`.
 - `step-budget` (a positive integer): the run's step budget (1.4), overriding the runner's default of no step budget.
 - `cell-budget` (a positive integer): the run's cell budget (1.2), overriding the default budget of 1300 cells.
-- `clock` (a non-negative integer): the run's clock reading (1.4), the seconds since midnight the machine's clock showed when the run began. The default is 0.
-- `sounds` (pitch:length pairs, separated by spaces): the sound events the run must record, in order (1.4). Optional; when present, it is compared exactly.
-- `picture` (seven integers, separated by spaces): the row masks of the picture the run must be shown (1.4). Optional; when present, it is compared exactly, and a run that was shown no picture disagrees with any present field.
+- `clock` (an integer from 0 to 86399): the run's clock reading (1.4), the seconds since midnight the machine's clock showed when the run began. The default is 0. A value outside that range is malformed: no run begins with such a reading.
+- `sounds` (pitch:length pairs, separated by spaces): the sound events the run must record, in order (1.4). Optional; when present, it is compared exactly. Not permitted when the expectation is a fault: a faulted run reports the fault alone (1.4), so there would be nothing to compare.
+- `picture` (seven integers, separated by spaces): the row masks of the picture the run must be shown (1.4). Optional; when present, it is compared exactly, and a run that was shown no picture disagrees with any present field. Not permitted when the expectation is a fault, for the reason given under `sounds`.
 
 An unknown key, a key given twice, a missing required field, a malformed value, or a header with no program after it makes the file not a vector at all: the runner reports it as an error, not as a failed vector.
 
