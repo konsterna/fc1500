@@ -15,11 +15,14 @@ import qualified Data.Text.IO as TextIO
 import Fc1500.Asm (assemble)
 import Fc1500.Display (displayReadValue)
 import Fc1500.Inspect
-  ( FrameKind (..),
+  ( ConsoleRun (..),
+    FrameKind (..),
     FrameSnapshot (..),
     Snapshot (..),
     SnapshotStatus (..),
+    consoleRunText,
     disassembleSource,
+    evaluateForConsole,
     inspectSource,
     inspectSteps,
     snapshotText,
@@ -337,6 +340,59 @@ spec = do
       fmap snapshotSteps snap `shouldBe` Right 77
       fmap snapshotStatus snap
         `shouldBe` Right (SnapshotHalted "120")
+
+  describe "evaluateForConsole" $ do
+    it "evaluates against the given definitions and reports the halted run" $ do
+      let run =
+            evaluateForConsole
+              defaultConfig
+              "DEF DOUBLE(X) = X * 2\n"
+              "DOUBLE(21)"
+      fmap (snapshotStatus . consoleSnapshot) run
+        `shouldBe` Right (SnapshotHalted "42")
+      fmap (snapshotStack . consoleSnapshot) run
+        `shouldBe` Right ["42"]
+    it "gives a program the result's expansions can replay" $ do
+      let run =
+            evaluateForConsole
+              defaultConfig
+              ""
+              "CONS(1, CONS(2, NIL))"
+      fmap (snapshotStatus . consoleSnapshot) run
+        `shouldBe` Right (SnapshotHalted "(1 2)")
+      case run of
+        Left err -> fail (Text.unpack err)
+        Right found -> do
+          disassembleSource (consoleProgram found)
+            `shouldBe` Right (consoleProgram found)
+          -- The addresses sit past the dictionary's own
+          -- cells: the compiled program builds the dictionary
+          -- in the heap before the expression's pairs.
+          valueTreeText
+            defaultConfig
+            (consoleProgram found)
+            (snapshotSteps (consoleSnapshot found))
+            "S 0"
+            `shouldBe` Right
+              "NODE pair @11 (1 2)\n\
+              \CHILD head int - - 1\n\
+              \CHILD tail pair @10 X (2)\n"
+    it "answers the device's error lines for what the device rejects" $ do
+      evaluateForConsole defaultConfig "" "NOSUCH(1)"
+        `shouldBe` Left "ERROR: UNDEFINED NAME NOSUCH"
+      evaluateForConsole defaultConfig "" "1 / 0"
+        `shouldBe` Left "ERROR: DIVISION BY ZERO"
+      evaluateForConsole defaultConfig "" "2 +"
+        `shouldSatisfy` either (Text.isPrefixOf "TEXT ERROR ") (const False)
+    it "carries the snapshot and the program in one text" $ do
+      let run = evaluateForConsole defaultConfig "" "1 + 2"
+      fmap consoleRunText run
+        `shouldSatisfy` either
+          (const False)
+          ( \text ->
+              Text.isPrefixOf "STATUS halted\n" text
+                && Text.isInfixOf "\nPROGRAM\n" text
+          )
 
   describe "agreement with the conformance vectors" $ do
     it "reaches every vector's expected outcome by stepping" $ do

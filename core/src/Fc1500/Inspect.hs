@@ -8,11 +8,14 @@
 -- on, so a state the inspector shows is a state the runner
 -- passes through.
 module Fc1500.Inspect
-  ( FrameKind (..),
+  ( ConsoleRun (..),
+    FrameKind (..),
     FrameSnapshot (..),
     Snapshot (..),
     SnapshotStatus (..),
+    consoleRunText,
     disassembleSource,
+    evaluateForConsole,
     inspectSteps,
     inspectSource,
     snapshotText,
@@ -22,20 +25,33 @@ module Fc1500.Inspect
   )
 where
 
+import Data.Bifunctor (first)
 import Data.Char (digitToInt, isDigit)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Fc1500.Asm (assemble, disassemble, programBlocks)
-import Fc1500.Display (displayAsmError, displayFault, displayReadValue, displayValue)
+import Fc1500.Compile (compileExpression)
+import Fc1500.Display
+  ( displayAsmError,
+    displayCompileError,
+    displayFault,
+    displayParseError,
+    displayReadValue,
+    displayValue,
+  )
+import Fc1500.Parse (parseExpression)
+import Fc1500.Session (buildDictionary)
 import Fc1500.Heap (Cell (..), Heap, fetchCell, heapSize, readBack)
 import Fc1500.Machine
   ( Config,
     DumpFrame (..),
     Fault,
     MachineState (..),
+    Outcome (..),
     StepResult (..),
     initialState,
+    runMachine,
     step,
   )
 import Fc1500.Value (Addr (..), Code, Env (..), Instruction (..), Value (..))
@@ -127,6 +143,49 @@ inspectSource config source count =
   case assemble source of
     Left err -> Left (displayAsmError err)
     Right code -> Right (inspectSteps config code count)
+
+-- | A console evaluation's outcome (SPEC 5.7): the halted
+-- run's snapshot, and the compiled program in canonical
+-- disassembly - the text the result's expansions replay.
+data ConsoleRun = ConsoleRun
+  { consoleSnapshot :: Snapshot,
+    consoleProgram :: Text
+  }
+  deriving (Eq, Show)
+
+-- | Evaluate a FUNDAMENTAL expression against a dictionary
+-- built from the given definitions, for the panel's console
+-- (SPEC 5.7): the expression is compiled with the dictionary
+-- and run to its halt, and the run is reported as its
+-- snapshot and its program. What the device would reject -
+-- a text, entry or dictionary error, or a fault in the run -
+-- is the left value, in the display line of 5.4, exactly as
+-- 'Fc1500.Session.evaluateExpression' answers it; the
+-- console differs from the device only in keeping the run.
+evaluateForConsole :: Config -> Text -> Text -> Either Text ConsoleRun
+evaluateForConsole config definitionsSource expressionSource = do
+  dictionary <- buildDictionary definitionsSource
+  expression <- first displayParseError (parseExpression expressionSource)
+  code <- first displayCompileError (compileExpression dictionary expression)
+  case runMachine config code of
+    Halted _ steps _ _ ->
+      Right (ConsoleRun (inspectSteps config code steps) (disassemblyOf code))
+    Faulted fault -> Left (displayFault fault)
+
+-- | The canonical disassembly of a compiled program.
+-- Compiled code's constants are literals, so this cannot
+-- fail; the empty fallback only keeps the function total.
+disassemblyOf :: Code -> Text
+disassemblyOf code =
+  case disassemble code of
+    Right text -> text
+    Left _ -> ""
+
+-- | A console run in its line form for the bridge: the
+-- snapshot's text, a PROGRAM line, and the program itself.
+consoleRunText :: ConsoleRun -> Text
+consoleRunText run =
+  snapshotText (consoleSnapshot run) <> "PROGRAM\n" <> consoleProgram run
 
 -- | The canonical disassembly of a program's source (SPEC
 -- 2.5): the listing the panel shows. An assembly error is

@@ -27,6 +27,7 @@ import {
 } from './session';
 import {
   loadCheckProgram,
+  loadConsoleRun,
   loadCore,
   loadDisassemble,
   loadInspect,
@@ -36,6 +37,12 @@ import {
   loadStepOut,
   loadStepOver,
 } from './core';
+import {
+  initialConsole,
+  runConsole,
+  toggleConsoleValue,
+  type ConsoleState,
+} from './console';
 import { LIBRARY } from './library';
 import { GUIDE_STEPS, runGuideStep } from './guide';
 import { EMPTY_PAPER, appendText, type Paper } from './plotter';
@@ -57,6 +64,7 @@ import {
   toggleValue,
   type InspectorState,
   type Snapshot,
+  type ValueView,
 } from './inspector';
 import './style.css';
 
@@ -234,6 +242,16 @@ const wireKeys = (
   window.addEventListener('pointerup', releaseAll);
   window.addEventListener('pointercancel', releaseAll);
   window.addEventListener('keydown', (event) => {
+    // Keystrokes in a form field belong to the field - the
+    // console's prompt, the inspector's source - and never
+    // reach the device keys.
+    if (
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLTextAreaElement ||
+      event.target instanceof HTMLSelectElement
+    ) {
+      return;
+    }
     if (event.target instanceof Element && (event.key === 'Enter' || event.key === ' ')) {
       const id = keyIdOf(event.target);
       if (id !== undefined) {
@@ -421,6 +439,86 @@ const mountGuide = (
   root.append(section);
 };
 
+/**
+ * A builder of expandable value rows (SPEC 5.7) over one
+ * value view: a row is a toggle when the value may open,
+ * its display form, and its cell address when known, with
+ * its components under it while its path is open. A root's
+ * expandable is unknown until its tree is fetched; a
+ * component's is stated by its line in the parent's tree.
+ * The inspector's registers and the console's results both
+ * render through it, each over its own view.
+ */
+const makeValueRows = (
+  view: () => ValueView,
+  onToggle: (path: string) => void,
+): ((
+  path: string,
+  display: string,
+  address: number | null,
+  expandable: boolean | null,
+  reference: boolean,
+  depth: number,
+) => HTMLElement[]) => {
+  const rows = (
+    path: string,
+    display: string,
+    address: number | null,
+    expandable: boolean | null,
+    reference: boolean,
+    depth: number,
+  ): HTMLElement[] => {
+    const current = view();
+    const node = current.valueNodes[path];
+    const open = current.expanded.includes(path);
+    const mayOpen =
+      node === undefined ? expandable !== false && !reference : node.children.length > 0;
+    const row = document.createElement('div');
+    row.classList.add('inspector-value');
+    if (reference) {
+      row.classList.add('inspector-reference');
+    }
+    row.style.paddingLeft = `${String(depth * 1.25)}rem`;
+    if (mayOpen) {
+      const toggle = document.createElement('button');
+      toggle.setAttribute('type', 'button');
+      toggle.classList.add('inspector-toggle');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.setAttribute('aria-label', open ? 'Collapse value' : 'Expand value');
+      blurOnClick(toggle);
+      toggle.addEventListener('click', () => {
+        onToggle(path);
+      });
+      row.append(toggle);
+    }
+    const text = document.createElement('span');
+    text.append(document.createTextNode(display));
+    row.append(text);
+    const knownAddress = address ?? node?.address ?? null;
+    if (knownAddress !== null) {
+      const addr = document.createElement('span');
+      addr.classList.add('inspector-address');
+      addr.append(document.createTextNode(`@${String(knownAddress)}`));
+      row.append(addr);
+    }
+    if (!open || node === undefined) {
+      return [row];
+    }
+    const childRows = node.children.flatMap((child) =>
+      rows(
+        `${path} ${child.step}`,
+        child.display,
+        child.address,
+        child.expandable,
+        child.reference,
+        depth + 1,
+      ),
+    );
+    return [row, ...childRows];
+  };
+  return rows;
+};
+
 const mountInspector = (root: Element, currentBudget: () => string): void => {
   const inspect = loadInspect(currentBudget);
   const inspectValue = loadInspectValue(currentBudget);
@@ -562,67 +660,14 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   };
   updateListing(DEFAULT_SOURCE);
 
-  // The rows of one value and, while its path is open, of
-  // its components under it (SPEC 5.7). A root's expandable
-  // is unknown until its tree is fetched; a component's is
-  // stated by its line in the parent's tree.
-  const valueRows = (
-    path: string,
-    display: string,
-    address: number | null,
-    expandable: boolean | null,
-    reference: boolean,
-    depth: number,
-  ): HTMLElement[] => {
-    const state = holder.state;
-    const node = state.valueNodes[path];
-    const open = state.expanded.includes(path);
-    const mayOpen =
-      node === undefined ? expandable !== false && !reference : node.children.length > 0;
-    const row = document.createElement('div');
-    row.classList.add('inspector-value');
-    if (reference) {
-      row.classList.add('inspector-reference');
-    }
-    row.style.paddingLeft = `${String(depth * 1.25)}rem`;
-    if (mayOpen) {
-      const toggle = document.createElement('button');
-      toggle.setAttribute('type', 'button');
-      toggle.classList.add('inspector-toggle');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      toggle.setAttribute('aria-label', open ? 'Collapse value' : 'Expand value');
-      blurOnClick(toggle);
-      toggle.addEventListener('click', () => {
-        holder.state = toggleValue(holder.state, inspectValue, path);
-        render();
-      });
-      row.append(toggle);
-    }
-    const text = document.createElement('span');
-    text.append(document.createTextNode(display));
-    row.append(text);
-    const knownAddress = address ?? node?.address ?? null;
-    if (knownAddress !== null) {
-      const addr = document.createElement('span');
-      addr.classList.add('inspector-address');
-      addr.append(document.createTextNode(`@${String(knownAddress)}`));
-      row.append(addr);
-    }
-    if (!open || node === undefined) {
-      return [row];
-    }
-    const childRows = node.children.flatMap((child) =>
-      valueRows(
-        `${path} ${child.step}`,
-        child.display,
-        child.address,
-        child.expandable,
-        child.reference,
-        depth + 1,
-      ),
-    );
-    return [row, ...childRows];
-  };
+  // The inspector's value rows, over its own state.
+  const valueRows = makeValueRows(
+    () => holder.state,
+    (path) => {
+      holder.state = toggleValue(holder.state, inspectValue, path);
+      render();
+    },
+  );
 
   // The root rows of a register's values, each named by the
   // place the given function builds for its index.
@@ -746,6 +791,86 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   source.addEventListener('change', () => {
     updateListing(source.value);
     apply(setSource(source.value, inspect));
+  });
+  render();
+};
+
+/**
+ * Mounts the console (SPEC 5.7) under the inspector: a
+ * scrollback of evaluated expressions and a prompt. Each
+ * evaluation runs against the device session's dictionary
+ * as it stands when the expression is submitted - the
+ * definitions accessor is read at that moment, like the
+ * budget - and changes nothing in the session. A result
+ * value renders as an expandable value row over the run
+ * that produced it.
+ */
+const mountConsole = (
+  root: Element,
+  currentDefinitions: () => string,
+  currentBudget: () => string,
+): void => {
+  const run = loadConsoleRun(currentDefinitions, currentBudget);
+  const inspectValue = loadInspectValue(currentBudget);
+  const holder: { state: ConsoleState } = { state: initialConsole };
+  const section = document.createElement('section');
+  section.classList.add('console');
+  const heading = document.createElement('h2');
+  heading.append(document.createTextNode('Console'));
+  const history = document.createElement('div');
+  history.setAttribute('id', 'console-history');
+  history.classList.add('console-history');
+  const form = document.createElement('div');
+  form.classList.add('console-form');
+  const input = document.createElement('input');
+  input.setAttribute('id', 'console-input');
+  input.setAttribute('type', 'text');
+  input.setAttribute('aria-label', 'Console expression');
+  const evalButton = document.createElement('button');
+  evalButton.setAttribute('type', 'button');
+  evalButton.setAttribute('id', 'console-eval');
+  evalButton.append(document.createTextNode('Evaluate'));
+  blurOnClick(evalButton);
+  form.append(input, evalButton);
+  section.append(heading, history, form);
+  root.append(section);
+
+  const render = (): void => {
+    const nodes = holder.state.entries.flatMap((entry, index) => {
+      const echo = document.createElement('div');
+      echo.classList.add('console-echo');
+      echo.append(document.createTextNode(`> ${entry.expression}`));
+      if (entry.result === null) {
+        const line = document.createElement('div');
+        line.classList.add('console-error');
+        line.append(document.createTextNode(entry.error ?? ''));
+        return [echo, line];
+      }
+      const result = entry.result;
+      const rowsFor = makeValueRows(
+        () => entry,
+        (path) => {
+          holder.state = toggleConsoleValue(holder.state, inspectValue, index, path);
+          render();
+        },
+      );
+      const box = document.createElement('div');
+      box.classList.add('inspector-values');
+      box.replaceChildren(...rowsFor('S 0', result.display, null, null, false, 0));
+      return [echo, box];
+    });
+    history.replaceChildren(...nodes);
+  };
+  const submit = (): void => {
+    holder.state = runConsole(holder.state, run, input.value);
+    input.value = '';
+    render();
+  };
+  evalButton.addEventListener('click', submit);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      submit();
+    }
   });
   render();
 };
@@ -1014,6 +1139,7 @@ if (root !== null) {
   startDisplay(canvas, device, holder);
   mountGuide(root, holder, dispatch);
   mountInspector(root, () => budgetOf(holder.session));
+  mountConsole(root, () => holder.session.definitions, () => budgetOf(holder.session));
   mountProgramFile(root, holder, dispatch);
   mountExpansion(root, holder, dispatch);
   mountPlotter(root, holder);

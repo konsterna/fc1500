@@ -277,6 +277,53 @@ body {
   color: #ffffff;
 }
 
+.console {
+  max-width: 1170px;
+  margin-top: 2rem;
+}
+
+.console h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.6rem;
+}
+
+.console-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.console-echo {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.console-history .inspector-values {
+  min-height: 0;
+}
+
+.console-error {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  color: #a33b2e;
+}
+
+.console-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.console-form input {
+  flex: 1;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #b9b4a8;
+  border-radius: 6px;
+  background: #fbfaf7;
+}
+
 .device {
   position: relative;
   max-width: 1170px;

@@ -533,38 +533,71 @@ export const parseValueTree = (text: string): ValueNode | null => {
  * it, with their trees. A value that does not resolve, or an
  * answer that does not parse, leaves the state as it was.
  */
+/** A view onto expandable values: the open paths and the trees fetched for them. The inspector's state and each console entry both hold one. */
+export type ValueView = {
+  readonly expanded: readonly string[];
+  readonly valueNodes: Readonly<Record<string, ValueNode>>;
+};
+
+/**
+ * Open or close one path in a value view. Closing drops
+ * the path and every path under it, with their trees.
+ * Opening uses the fetched tree when the view already
+ * holds it, and otherwise asks fetchNode, which answers
+ * null for a value that does not resolve - and the view
+ * stays as it was.
+ */
+export const toggleInView = (
+  view: ValueView,
+  fetchNode: (path: string) => ValueNode | null,
+  path: string,
+): ValueView => {
+  if (view.expanded.includes(path)) {
+    const kept = view.expanded.filter(
+      (open) => open !== path && !open.startsWith(`${path} `),
+    );
+    const nodes = Object.fromEntries(
+      Object.entries(view.valueNodes).filter(
+        ([key]) => key !== path && !key.startsWith(`${path} `),
+      ),
+    );
+    return { expanded: kept, valueNodes: nodes };
+  }
+  if (view.valueNodes[path] !== undefined) {
+    return { expanded: [...view.expanded, path], valueNodes: view.valueNodes };
+  }
+  const node = fetchNode(path);
+  if (node === null) {
+    return view;
+  }
+  return {
+    expanded: [...view.expanded, path],
+    valueNodes: { ...view.valueNodes, [path]: node },
+  };
+};
+
+/**
+ * Open or close a value's expansion in the inspector
+ * (SPEC 5.7): the tree comes from the core at the panel's
+ * current step count, unless it is already fetched.
+ */
 export const toggleValue = (
   state: InspectorState,
   inspectValue: InspectValueFunction,
   path: string,
 ): InspectorState => {
-  if (state.expanded.includes(path)) {
-    const kept = state.expanded.filter(
-      (open) => open !== path && !open.startsWith(`${path} `),
-    );
-    const nodes = Object.fromEntries(
-      Object.entries(state.valueNodes).filter(
-        ([key]) => key !== path && !key.startsWith(`${path} `),
-      ),
-    );
-    return { ...state, expanded: kept, valueNodes: nodes };
-  }
-  if (state.valueNodes[path] !== undefined) {
-    return { ...state, expanded: [...state.expanded, path] };
-  }
-  const result = inspectValue(state.source, `${String(state.steps)} ${path}`);
-  if (!result.ok) {
+  const view = toggleInView(
+    state,
+    (candidate) => {
+      const result = inspectValue(state.source, `${String(state.steps)} ${candidate}`);
+      return result.ok ? parseValueTree(result.text) : null;
+    },
+    path,
+  );
+  if (view.expanded === state.expanded && view.valueNodes === state.valueNodes) {
     return state;
   }
-  const node = parseValueTree(result.text);
-  if (node === null) {
-    return state;
-  }
-  return {
-    ...state,
-    expanded: [...state.expanded, path],
-    valueNodes: { ...state.valueNodes, [path]: node },
-  };
+  return { ...state, expanded: view.expanded, valueNodes: view.valueNodes };
 };
 
 /** Step: one more instruction, any run paused. */
