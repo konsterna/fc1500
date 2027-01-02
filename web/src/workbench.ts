@@ -304,13 +304,9 @@ export const mountWorkbench = (root: Element, headerActions: Element): void => {
   menuButton.setAttribute('type', 'button');
   menuButton.setAttribute('aria-haspopup', 'menu');
   menuButton.setAttribute('aria-expanded', 'false');
+  menuButton.setAttribute('aria-label', 'Menu');
   menuButton.classList.add('layout-menu-button');
-  menuButton.append(document.createTextNode('Menu'));
-  const chevron = document.createElement('span');
-  chevron.classList.add('layout-menu-chevron');
-  chevron.setAttribute('aria-hidden', 'true');
-  chevron.append(document.createTextNode('▾'));
-  menuButton.append(chevron);
+  menuButton.append(document.createTextNode('…'));
   blurOnClick(menuButton);
   const menu = document.createElement('div');
   menu.classList.add('layout-menu-panel');

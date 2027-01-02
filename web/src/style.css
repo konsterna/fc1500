@@ -61,16 +61,14 @@ body {
 }
 
 .layout-menu-button {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.8rem;
+  padding: 0.3rem 0.65rem 0.45rem;
   border: 1px solid #45464e;
   border-radius: 6px;
   background: #2e2f36;
   color: #e6e4dc;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 1.05rem;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -80,11 +78,6 @@ body {
 
 .layout-menu-button:active {
   background: #45464e;
-}
-
-.layout-menu-chevron {
-  font-size: 0.7rem;
-  color: #9a978c;
 }
 
 .layout-menu-panel {
