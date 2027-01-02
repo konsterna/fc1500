@@ -7,8 +7,8 @@ module SessionSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Fc1500.Machine (Config (..), defaultConfig, expandedConfig)
-import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
+import Fc1500.Machine (Config (..), SoundEvent (..), defaultConfig, expandedConfig)
+import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression, evaluateRun)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 isTextError :: Either Text a -> Bool
@@ -166,3 +166,25 @@ spec = do
 
     it "can be checked as a name for RESERVE, as CONS can" $ do
       checkName "" "TIME" `shouldBe` Right ()
+
+  describe "BEEP" $ do
+    it "evaluates to NIL and records the event" $ do
+      evaluateRun defaultConfig "" "BEEP(440, 250)"
+        `shouldBe` Right ("NIL", [SoundEvent 440 250])
+
+    it "records events in order across a compound expression" $ do
+      evaluateRun defaultConfig "" "BEEP(440, 250) = BEEP(880, 500)"
+        `shouldBe` Right ("TRUE", [SoundEvent 440 250, SoundEvent 880 500])
+
+    it "reports a non-integer argument as the machine fault" $ do
+      evaluateExpression defaultConfig "" "BEEP(TRUE, 250)"
+        `shouldBe` Left "ERROR: NOT AN INTEGER"
+
+    it "reports the wrong argument count" $ do
+      evaluateExpression defaultConfig "" "BEEP(440)"
+        `shouldBe` Left "ERROR: BEEP TAKES 2, GOT 1"
+
+    it "cannot be defined, and cannot be used as a value" $ do
+      checkDefinition "DEF BEEP(X) = X" `shouldBe` Left "ERROR: BUILT-IN NAME BEEP"
+      evaluateExpression defaultConfig "" "BEEP"
+        `shouldBe` Left "ERROR: BEEP IS A FUNCTION"

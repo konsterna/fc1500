@@ -13,6 +13,7 @@
  */
 
 import type { Core, CoreResult } from './session';
+import { playSounds, type SoundEvent } from './sound';
 
 type BridgeFunction = (first: string, second: string, third: string) => unknown;
 
@@ -55,12 +56,52 @@ export const liveClockSeconds = (): number => {
 export const configText = (budget: string, clock: number): string =>
   `${budget} ${String(clock)}`;
 
+/**
+ * Split an evaluation's bridge text into its display line
+ * and its recorded sounds (ADR 0019): the bridge appends a
+ * SOUNDS line of pitch:length pairs when the run recorded
+ * any. A line that does not parse is no sounds at all.
+ */
+const splitSounds = (
+  text: string,
+): { readonly display: string; readonly sounds: readonly SoundEvent[] } => {
+  const marker = '\nSOUNDS ';
+  const at = text.indexOf(marker);
+  if (at < 0) {
+    return { display: text, sounds: [] };
+  }
+  const sounds = text
+    .slice(at + marker.length)
+    .split(' ')
+    .flatMap((pair) => {
+      const parts = pair.split(':');
+      const pitch = Number(parts[0]);
+      const length = Number(parts[1]);
+      return parts.length === 2 && Number.isFinite(pitch) && Number.isFinite(length)
+        ? [{ pitch, length }]
+        : [];
+    });
+  return { display: text.slice(0, at), sounds };
+};
+
 /** The core the page booted with, read from the bridge global. */
 export const loadCore = (): Core => {
   const bridge = globalThis.fc1500;
   return {
-    evaluate: (definitions, expression, budget) =>
-      call(bridge?.evaluate, definitions, expression, configText(budget, liveClockSeconds())),
+    evaluate: (definitions, expression, budget) => {
+      const result = call(
+        bridge?.evaluate,
+        definitions,
+        expression,
+        configText(budget, liveClockSeconds()),
+      );
+      if (!result.ok) {
+        return result;
+      }
+      const split = splitSounds(result.text);
+      playSounds(split.sounds);
+      return { ok: true, text: split.display };
+    },
     checkDefinition: (definition) => call(bridge?.checkDefinition, definition, '', ''),
     checkName: (definitions, name) => call(bridge?.checkName, definitions, name, ''),
   };

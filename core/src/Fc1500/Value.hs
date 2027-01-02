@@ -112,6 +112,10 @@ data Instruction
     Atom
   | -- | Push the run's clock reading (SPEC 1.4).
     Time
+  | -- | Record a sound event: pop the length and the pitch
+    -- below it, and append the event to the run's sound log
+    -- (SPEC 1.4).
+    Beep
   | -- | Halt with the value on top of the stack.
     Stop
   deriving (Eq, Show)

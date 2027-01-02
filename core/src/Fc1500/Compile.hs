@@ -44,7 +44,8 @@ import Fc1500.Value (Code, Instruction (..), Value (..))
 -- run-time failures are the machine's faults.)
 data CompileError
   = -- | A definition under a built-in name (CONS, HEAD,
-    -- TAIL or TIME), or a parameter of one of those names.
+    -- TAIL, BEEP or TIME), or a parameter of one of those
+    -- names.
     BuiltinRedefined Text
   | -- | A DEF with a repeated parameter: the function and
     -- the parameter.
@@ -77,7 +78,7 @@ emptyDictionary :: Dictionary
 emptyDictionary = Dictionary Map.empty
 
 builtinNames :: [Text]
-builtinNames = ["CONS", "HEAD", "TAIL"]
+builtinNames = ["CONS", "HEAD", "TAIL", "BEEP"]
 
 -- | The built-in value's name (SPEC 3.6): TIME is not a
 -- function but the run's clock reading.
@@ -291,10 +292,15 @@ compileBuiltin ctx name args = case (name, args) of
   ("TAIL", [list]) -> do
     code <- compileExpr ctx list
     pure (code ++ [Cdr])
+  ("BEEP", [pitch, len]) -> do
+    pitchCode <- compileExpr ctx pitch
+    lengthCode <- compileExpr ctx len
+    pure (pitchCode ++ lengthCode ++ [Beep, Ldc VNil])
   _ -> Left (WrongArgumentCount name (builtinArity name) (length args))
 
 builtinArity :: Text -> Int
 builtinArity "CONS" = 2
+builtinArity "BEEP" = 2
 builtinArity _ = 1
 
 compileBinary :: Context -> Lang.BinOp -> Expr -> Expr -> Either CompileError Code

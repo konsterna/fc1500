@@ -7,7 +7,7 @@ module VectorSpec (spec) where
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Fc1500.Heap (ReadValue (..))
-import Fc1500.Machine (Fault (..))
+import Fc1500.Machine (Fault (..), SoundEvent (..))
 import Fc1500.Vector
   ( CheckFailure (..),
     Expectation (..),
@@ -34,6 +34,7 @@ spec = do
               vectorStepBudget = Nothing,
               vectorCellBudget = Nothing,
               vectorClock = Nothing,
+              vectorSounds = Nothing,
               vectorProgram = "LDC 40\nLDC 2\nADD\nSTOP\n"
             }
 
@@ -50,6 +51,13 @@ spec = do
       case parseVector clockText of
         Right vector -> do
           vectorClock vector `shouldBe` Just 45296
+          checkVector vector `shouldBe` Nothing
+        Left err -> expectationFailure ("parse failed: " <> show err)
+
+    it "parses a sounds field and checks it" $ do
+      case parseVector soundText of
+        Right vector -> do
+          vectorSounds vector `shouldBe` Just [SoundEvent 440 250]
           checkVector vector `shouldBe` Nothing
         Left err -> expectationFailure ("parse failed: " <> show err)
 
@@ -262,6 +270,22 @@ clockText =
       "clock: 45296",
       "",
       "TIME",
+      "STOP"
+    ]
+
+soundText :: Text
+soundText =
+  Text.unlines
+    [ "name: sound-beep",
+      "expect: halt nil",
+      "steps: 5",
+      "cells: 0",
+      "sounds: 440:250",
+      "",
+      "LDC 440",
+      "LDC 250",
+      "BEEP",
+      "LDC nil",
       "STOP"
     ]
 

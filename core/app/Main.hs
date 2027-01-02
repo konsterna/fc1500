@@ -154,3 +154,8 @@ describeFailure failure =
         <> Text.pack (show expected)
         <> " cells, got "
         <> Text.pack (show actual)
+    WrongSounds expected actual ->
+      "expected the sounds "
+        <> Text.pack (show expected)
+        <> ", got "
+        <> Text.pack (show actual)

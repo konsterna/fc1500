@@ -45,6 +45,13 @@ describe('loadCore', () => {
     expect(core.checkName('DEFS', 'X')).toEqual({ ok: false, text: 'ERROR: UNDEFINED NAME X' });
   });
 
+  it('splits the recorded sounds off the display text', () => {
+    globalThis.fc1500 = {
+      evaluate: () => ({ ok: true, text: 'NIL\nSOUNDS 440:250 880:500' }),
+    };
+    expect(loadCore().evaluate('', 'BEEP(440, 250)', '1300')).toEqual({ ok: true, text: 'NIL' });
+  });
+
   it('turns malformed results into a core fault line', () => {
     const malformed: readonly unknown[] = [
       null,

@@ -1,0 +1,13 @@
+; BEEP records a sound event in the run's log (SPEC 1.4)
+; and pushes nothing; the halt reports the log.
+name: sound-beep
+expect: halt nil
+steps: 5
+cells: 0
+sounds: 440:250
+
+LDC 440
+LDC 250
+BEEP
+LDC nil
+STOP

@@ -67,5 +67,5 @@ runSample dict sample = case parseExpression (sampleExpression sample) of
     Left err -> expectationFailure ("compile failed: " <> show err)
     Right code -> case runMachine defaultConfig code of
       Faulted fault -> expectationFailure ("machine fault: " <> show fault)
-      Halted value _ _ heap ->
+      Halted value _ _ heap _ ->
         readBack heap value `shouldBe` sampleExpected sample

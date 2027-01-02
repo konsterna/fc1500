@@ -14,6 +14,7 @@ module Fc1500.Session
     checkName,
     checkProgram,
     evaluateExpression,
+    evaluateRun,
   )
 where
 
@@ -33,7 +34,7 @@ import Fc1500.Display
     displayValue,
   )
 import Fc1500.Lang (Definition (..))
-import Fc1500.Machine (Config, Outcome (..), runMachine)
+import Fc1500.Machine (Config, Outcome (..), SoundEvent, runMachine)
 import Fc1500.Parse (parseExpression, parseProgram)
 import Fc1500.Prelude (preludeDictionary)
 
@@ -88,12 +89,20 @@ checkProgram source = do
 -- in display form, or the error line - a text error, a
 -- dictionary error (3.7), or a machine fault (1.4).
 evaluateExpression :: Config -> Text -> Text -> Either Text Text
-evaluateExpression config definitionsSource expressionSource = do
+evaluateExpression config definitionsSource expressionSource =
+  fst <$> evaluateRun config definitionsSource expressionSource
+
+-- | 'evaluateExpression' with the run's sound log (1.4):
+-- the display form of the value and the events the run
+-- recorded, in order. A faulted run reports the fault
+-- alone, as the outcome does (1.4).
+evaluateRun :: Config -> Text -> Text -> Either Text (Text, [SoundEvent])
+evaluateRun config definitionsSource expressionSource = do
   dictionary <- buildDictionary definitionsSource
   expression <- first displayParseError (parseExpression expressionSource)
   code <- first displayCompileError (compileExpression dictionary expression)
   case runMachine config code of
-    Halted value _ _ heap -> pure (displayValue heap value)
+    Halted value _ _ heap sounds -> pure (displayValue heap value, sounds)
     Faulted fault -> Left (displayFault fault)
 
 -- | Check a name for RESERVE (5.6): the name must be defined
