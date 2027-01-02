@@ -682,10 +682,56 @@ try {
   await page.waitForFunction(
     () => document.querySelector('#plotter-paper')?.checkVisibility() ?? false,
   );
-  // The inspector is tabbed behind its new groupmate now;
-  // bring it forward again for the phases that use it.
-  await showPane('Inspector');
   console.log('workbench scenario: tab drag re-docks the plotter OK');
+
+  // Layout persistence (#111): the drag was saved, a
+  // reload restores the plotter to the inspector's group
+  // as its active pane, and Reset layout returns the
+  // default, where the plotter sits tabbed behind the
+  // console again.
+  await page.waitForFunction(
+    () =>
+      (window.localStorage.getItem('fc1500-workbench-layout') ?? '').includes(
+        'plotter',
+      ),
+    undefined,
+    { timeout: 10000 },
+  );
+  await page.reload();
+  await page.waitForSelector('.device svg');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#core-status')?.textContent?.includes('core online') ??
+      false,
+    undefined,
+    { timeout: 30000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector('#plotter-paper')?.checkVisibility() ?? false,
+    undefined,
+    { timeout: 10000 },
+  );
+  await page.locator('#layout-menu-button').click();
+  await page.locator('#layout-reset').click();
+  // An inactive pane's content is not in the document at
+  // all, so a missing paper is the hidden case too.
+  await page.waitForFunction(
+    () => !(document.querySelector('#plotter-paper')?.checkVisibility() ?? false),
+    undefined,
+    { timeout: 10000 },
+  );
+  console.log('workbench scenario: layout persists across a reload, and Reset restores the default');
+  // The reload reset the session too: power the machine
+  // back on for the phases that type on it.
+  await page.locator('.device [data-key="on"]').click();
+  await page.waitForFunction(
+    () => document.querySelector('#lcd')?.getAttribute('aria-label') === 'RUN READY',
+    undefined,
+    { timeout: 10000 },
+  );
+  // The inspector is the default layout's own group again;
+  // the phases that use it find it as they did.
+  await showPane('Inspector');
 
   // Error display (milestone 0.6.0): a positioned message on
   // both surfaces. On the LCD, a text error names its line

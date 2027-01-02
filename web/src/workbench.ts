@@ -1,8 +1,10 @@
 import {
   createDockview,
   themeDark,
+  type DockviewApi,
   type IContentRenderer,
   type ITabRenderer,
+  type SerializedDockview,
 } from 'dockview';
 import 'dockview/dist/styles/dockview.css';
 import { mountDevice } from './deviceview';
@@ -30,7 +32,10 @@ import { budgetOf } from './session';
  * The default layout: the device centered, the inspector
  * to the right, the console below with the plotter tabbed
  * behind it, and the guide to the left with the library
- * and the program file tabbed behind it.
+ * and the program file tabbed behind it. The visitor's own
+ * arrangement is kept in the browser's local storage and
+ * restored on the next visit (#111); the title bar's Reset
+ * layout control returns to the default.
  */
 
 /** The panes' titles, by panel id: the tab renderer's only text. */
@@ -42,6 +47,60 @@ const TITLES: Readonly<Record<string, string>> = {
   guide: 'Getting started',
   library: 'Program library',
   program: 'Program file',
+};
+
+/** The panel ids, in default-layout order. */
+const PANEL_IDS: readonly string[] = [
+  'device',
+  'inspector',
+  'console',
+  'plotter',
+  'guide',
+  'library',
+  'program',
+];
+
+/**
+ * The layout's home in the browser's local storage (#111):
+ * the arrangement is the visitor's own, kept on their
+ * machine only, and never sent anywhere.
+ */
+const LAYOUT_KEY = 'fc1500-workbench-layout';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A stored layout is honored only when it is whole: an
+ * object whose panels are exactly this page's panes. A
+ * layout from another version of the page, or a damaged
+ * one, falls back to the default rather than dropping a
+ * pane or inventing one.
+ */
+const isSerializedLayout = (value: unknown): value is SerializedDockview => {
+  if (!isRecord(value) || !isRecord(value['grid']) || !isRecord(value['panels'])) {
+    return false;
+  }
+  const ids = Object.keys(value['panels']);
+  return (
+    ids.length === PANEL_IDS.length && ids.every((id) => PANEL_IDS.includes(id))
+  );
+};
+
+/** The saved layout, or null when there is none worth restoring. */
+const readSavedLayout = (): SerializedDockview | null => {
+  try {
+    const raw = window.localStorage.getItem(LAYOUT_KEY);
+    if (raw === null) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    return isSerializedLayout(parsed) ? parsed : null;
+  } catch {
+    // Storage that cannot be read is no storage: the
+    // default layout stands.
+    return null;
+  }
 };
 
 /**
@@ -71,8 +130,66 @@ const makePanel = (mount: (element: HTMLElement) => void): IContentRenderer => {
   };
 };
 
-/** Mounts the workbench under the page's heading: the dock and its seven panes in the default layout. */
-export const mountWorkbench = (root: Element): void => {
+/** The default layout, added to a fresh dock: the device centered, and the panes around it as the header describes. */
+const addDefaultLayout = (api: DockviewApi): void => {
+  api.addPanel({ id: 'device', component: 'device', tabComponent: 'tab', title: 'Device' });
+  api.addPanel({
+    id: 'inspector',
+    component: 'inspector',
+    tabComponent: 'tab',
+    title: 'Inspector',
+    position: { referencePanel: 'device', direction: 'right' },
+    initialWidth: 560,
+  });
+  api.addPanel({
+    id: 'console',
+    component: 'console',
+    tabComponent: 'tab',
+    title: 'Console',
+    position: { referencePanel: 'device', direction: 'below' },
+    initialHeight: 250,
+  });
+  api.addPanel({
+    id: 'plotter',
+    component: 'plotter',
+    tabComponent: 'tab',
+    title: 'Plotter',
+    position: { referencePanel: 'console', direction: 'within' },
+    inactive: true,
+  });
+  api.addPanel({
+    id: 'guide',
+    component: 'guide',
+    tabComponent: 'tab',
+    title: 'Getting started',
+    position: { referencePanel: 'device', direction: 'left' },
+    initialWidth: 340,
+  });
+  api.addPanel({
+    id: 'library',
+    component: 'library',
+    tabComponent: 'tab',
+    title: 'Program library',
+    position: { referencePanel: 'guide', direction: 'within' },
+    inactive: true,
+  });
+  api.addPanel({
+    id: 'program',
+    component: 'program',
+    tabComponent: 'tab',
+    title: 'Program file',
+    position: { referencePanel: 'guide', direction: 'within' },
+    inactive: true,
+  });
+};
+
+/**
+ * Mounts the workbench under the page's heading: the dock
+ * and its seven panes - in the visitor's saved layout when
+ * they have one (#111), the default otherwise - and the
+ * title bar's menu, whose first item resets the layout.
+ */
+export const mountWorkbench = (root: Element, headerActions: Element): void => {
   const deviceHost = document.createElement('div');
   deviceHost.classList.add('device-pane');
   // A toolbar stands over the machine: the heap size at its
@@ -153,53 +270,87 @@ export const mountWorkbench = (root: Element): void => {
       }
     },
   });
-  api.addPanel({ id: 'device', component: 'device', tabComponent: 'tab', title: 'Device' });
-  api.addPanel({
-    id: 'inspector',
-    component: 'inspector',
-    tabComponent: 'tab',
-    title: 'Inspector',
-    position: { referencePanel: 'device', direction: 'right' },
-    initialWidth: 560,
+  addDefaultLayout(api);
+  // The default, kept as text so Reset can re-read it
+  // through the same guard the saved layout passes.
+  const defaultLayoutText = JSON.stringify(api.toJSON());
+  const saved = readSavedLayout();
+  if (saved !== null) {
+    try {
+      api.fromJSON(saved);
+    } catch {
+      // A layout the guard passed but the dock refuses:
+      // the default, already standing, stays.
+    }
+  }
+  const save = (): void => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(api.toJSON()));
+    } catch {
+      // Storage that cannot be written - a full or blocked
+      // store - leaves the layout a session's arrangement.
+    }
+  };
+  api.onDidLayoutChange(() => {
+    save();
   });
-  api.addPanel({
-    id: 'console',
-    component: 'console',
-    tabComponent: 'tab',
-    title: 'Console',
-    position: { referencePanel: 'device', direction: 'below' },
-    initialHeight: 250,
+  // The title bar's menu: the workbench's page-level
+  // commands live here, one item today - Reset layout -
+  // with room for the commands that follow it.
+  const menuWrap = document.createElement('div');
+  menuWrap.classList.add('layout-menu');
+  const menuButton = document.createElement('button');
+  menuButton.setAttribute('id', 'layout-menu-button');
+  menuButton.setAttribute('type', 'button');
+  menuButton.setAttribute('aria-haspopup', 'menu');
+  menuButton.setAttribute('aria-expanded', 'false');
+  menuButton.setAttribute('aria-label', 'Menu');
+  menuButton.classList.add('layout-menu-button');
+  menuButton.append(document.createTextNode('…'));
+  blurOnClick(menuButton);
+  const menu = document.createElement('div');
+  menu.classList.add('layout-menu-panel');
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  const resetItem = document.createElement('button');
+  resetItem.setAttribute('id', 'layout-reset');
+  resetItem.setAttribute('type', 'button');
+  resetItem.setAttribute('role', 'menuitem');
+  resetItem.classList.add('layout-menu-item');
+  resetItem.append(document.createTextNode('Reset layout'));
+  blurOnClick(resetItem);
+  menu.append(resetItem);
+  menuWrap.append(menuButton, menu);
+  headerActions.append(menuWrap);
+  const setMenuOpen = (open: boolean): void => {
+    menu.hidden = !open;
+    menuButton.setAttribute('aria-expanded', String(open));
+  };
+  const menuIsOpen = (): boolean => menu.hidden === false;
+  menuButton.addEventListener('click', () => {
+    setMenuOpen(!menuIsOpen());
   });
-  api.addPanel({
-    id: 'plotter',
-    component: 'plotter',
-    tabComponent: 'tab',
-    title: 'Plotter',
-    position: { referencePanel: 'console', direction: 'within' },
-    inactive: true,
+  resetItem.addEventListener('click', () => {
+    setMenuOpen(false);
+    const parsed: unknown = JSON.parse(defaultLayoutText);
+    if (isSerializedLayout(parsed)) {
+      api.fromJSON(parsed);
+    }
+    save();
   });
-  api.addPanel({
-    id: 'guide',
-    component: 'guide',
-    tabComponent: 'tab',
-    title: 'Getting started',
-    position: { referencePanel: 'device', direction: 'left' },
-    initialWidth: 340,
+  document.addEventListener('pointerdown', (event) => {
+    if (
+      menuIsOpen() &&
+      event.target instanceof Node &&
+      !menuWrap.contains(event.target)
+    ) {
+      setMenuOpen(false);
+    }
   });
-  api.addPanel({
-    id: 'library',
-    component: 'library',
-    tabComponent: 'tab',
-    title: 'Program library',
-    position: { referencePanel: 'guide', direction: 'within' },
-    inactive: true,
-  });
-  api.addPanel({
-    id: 'program',
-    component: 'program',
-    tabComponent: 'tab',
-    title: 'Program file',
-    position: { referencePanel: 'guide', direction: 'within' },
-    inactive: true,
+  menuWrap.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      setMenuOpen(false);
+      menuButton.focus();
+    }
   });
 };
