@@ -101,10 +101,18 @@ if (address === null || typeof address === 'string') {
 
 const browser = await browserType.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await page.goto(`http://127.0.0.1:${String(address.port)}/`);
   await page.waitForSelector('.device svg', { timeout: 15000 });
   await page.waitForSelector('#lcd', { timeout: 15000 });
+
+  // The workbench (#108): the panels are dock panes, and the
+  // tabbed-away ones are hidden until their tab is chosen.
+  // Phases that touch a pane behind a tab bring it forward
+  // first, the way a visitor would.
+  const showPane = async (title: string): Promise<void> => {
+    await page.locator('.dv-tab', { hasText: title }).first().click();
+  };
 
   const keyCount = await page.locator('.device .key').count();
   console.log(`svg keys rendered: ${String(keyCount)}`);
@@ -442,6 +450,7 @@ try {
   // the save, load, evaluate round trip of SPEC 4.4.
   await clickKey('on');
   await waitForLabel('RUN READY');
+  await showPane('Program file');
   const downloadPromise = page.waitForEvent('download');
   await page.locator('#program-save').click();
   const download = await downloadPromise;
@@ -491,6 +500,7 @@ try {
   // The program library (#27, SPEC 4.5): a preset loads
   // through the same load as a file, and its try-expression
   // evaluates on the device.
+  await showPane('Program library');
   await page.locator('#library-load-gcd').click();
   await waitForLabel('LOADED 1 DEFINITION');
   await page.keyboard.type('GCD(48, 36)');
@@ -541,6 +551,7 @@ try {
       { timeout: 15000 },
     );
   };
+  await showPane('Plotter');
   await page.locator('#plotter-expression').fill('1 + 2 * 3');
   await page.locator('#plotter-tree').click();
   await waitForPaper('+\n  1\n  *\n    2\n    3');
@@ -583,6 +594,7 @@ try {
   // the scenario left it to FACT evaluated by its function
   // key - the guide acts through the device's own keys, so
   // the displays are the session's own.
+  await showPane('Getting started');
   await page.locator('#guide-step-1').click();
   await page.locator('#guide-step-2').click();
   await waitForLabel('14');
@@ -601,6 +613,7 @@ try {
   // from the guide over the prelude. A list result expands
   // against its own run; an unknown name shows the device's
   // error line; and the device display does not move.
+  await showPane('Console');
   const lcdBeforeConsole = await page.locator('#lcd').getAttribute('aria-label');
   const consoleText = async (): Promise<string> =>
     (await page.locator('#console-history').textContent()) ?? '';
@@ -633,6 +646,31 @@ try {
     );
   }
   console.log('console scenario: device dictionary, expansion, and error lines OK');
+
+  // The workbench's docking (#108): dragging the Plotter
+  // tab onto the Inspector group moves the pane there, and
+  // it shows without its old tab being chosen.
+  const plotterTab = page.locator('.dv-tab', { hasText: 'Plotter' }).first();
+  const inspectorTab = page.locator('.dv-tab', { hasText: 'Inspector' }).first();
+  const tabBox = await plotterTab.boundingBox();
+  const groupBox = await inspectorTab.boundingBox();
+  if (tabBox === null || groupBox === null) {
+    throw new Error('the workbench tabs have no boxes to drag between');
+  }
+  await page.mouse.move(tabBox.x + tabBox.width / 2, tabBox.y + tabBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(groupBox.x + groupBox.width / 2, groupBox.y + groupBox.height / 2, {
+    steps: 20,
+  });
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => document.querySelector('#plotter-paper')?.checkVisibility() ?? false,
+  );
+  // The inspector is tabbed behind its new groupmate now;
+  // bring it forward again for the phases that use it.
+  await showPane('Inspector');
+  console.log('workbench scenario: tab drag re-docks the plotter OK');
 
   // Error display (milestone 0.6.0): a positioned message on
   // both surfaces. On the LCD, a text error names its line
