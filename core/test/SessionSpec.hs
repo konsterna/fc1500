@@ -7,7 +7,7 @@ module SessionSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Fc1500.Machine (defaultConfig, expandedConfig)
+import Fc1500.Machine (Config (..), defaultConfig, expandedConfig)
 import Fc1500.Session (checkDefinition, checkName, checkProgram, evaluateExpression)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
@@ -135,3 +135,34 @@ spec = do
 
     it "rejects an undefined name" $ do
       checkName "" "FACT" `shouldBe` Left "ERROR: UNDEFINED NAME FACT"
+
+  describe "TIME" $ do
+    it "evaluates to the run's clock reading" $ do
+      evaluateExpression (defaultConfig {configClock = 45296}) "" "TIME"
+        `shouldBe` Right "45296"
+
+    it "is fixed throughout one evaluation" $ do
+      evaluateExpression (defaultConfig {configClock = 100}) "" "TIME = TIME"
+        `shouldBe` Right "TRUE"
+
+    it "is an integer like any other" $ do
+      evaluateExpression (defaultConfig {configClock = 45296}) "" "TIME / 3600"
+        `shouldBe` Right "12"
+      evaluateExpression (defaultConfig {configClock = 45296}) "" "TIME MOD 3600"
+        `shouldBe` Right "2096"
+
+    it "can be named inside a definition body" $ do
+      evaluateExpression (defaultConfig {configClock = 60}) "DEF NOW(X) = TIME + X" "NOW(1)"
+        `shouldBe` Right "61"
+
+    it "cannot be applied" $ do
+      evaluateExpression defaultConfig "" "TIME(1)"
+        `shouldBe` Left "ERROR: TIME IS NOT A FUNCTION"
+
+    it "cannot be defined or taken as a parameter" $ do
+      checkDefinition "DEF TIME(X) = X" `shouldBe` Left "ERROR: BUILT-IN NAME TIME"
+      checkDefinition "LET TIME = 1" `shouldBe` Left "ERROR: BUILT-IN NAME TIME"
+      checkDefinition "DEF F(TIME) = 1" `shouldBe` Left "ERROR: BUILT-IN NAME TIME"
+
+    it "can be checked as a name for RESERVE, as CONS can" $ do
+      checkName "" "TIME" `shouldBe` Right ()

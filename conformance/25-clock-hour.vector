@@ -1,0 +1,12 @@
+; The reading is an ordinary integer: 45296 seconds since
+; midnight divide into 12 hours.
+name: clock-hour
+expect: halt 12
+steps: 4
+cells: 0
+clock: 45296
+
+TIME
+LDC 3600
+DIV
+STOP

@@ -733,6 +733,36 @@ try {
   // the phases that use it find it as they did.
   await showPane('Inspector');
 
+  // The clock (milestone 0.8.0, SPEC 5.4 and 5.7): TIME in
+  // RUN evaluates to the live reading - the seconds since
+  // midnight, an integer in range - and the inspector runs
+  // a TIME program to its halt under its fixed reading.
+  await page.keyboard.type('TIME');
+  await clickKey('enter');
+  await page.waitForFunction(
+    () => /^\d{1,5}$/.test(document.querySelector('#lcd')?.getAttribute('aria-label') ?? ''),
+    undefined,
+    { timeout: 10000 },
+  );
+  const lcdReading = Number(await page.locator('#lcd').getAttribute('aria-label'));
+  if (!(lcdReading >= 0 && lcdReading < 86400)) {
+    throw new Error(`TIME on the LCD is out of range: ${String(lcdReading)}`);
+  }
+  await clickKey('cl');
+  await setInspectorSource('TIME\nSTOP\n');
+  await page.locator('#inspector-run').click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#inspector-status')?.textContent?.includes('Halted') ?? false,
+    undefined,
+    { timeout: 10000 },
+  );
+  const stackText = await page.locator('#inspector-s').innerText();
+  if (!/^\d{1,5}$/.test(stackText.trim())) {
+    throw new Error(`the inspector's TIME halt shows no reading: ${stackText}`);
+  }
+  console.log('clock scenario: TIME in RUN and in the inspector OK');
+
   // Error display (milestone 0.6.0): a positioned message on
   // both surfaces. On the LCD, a text error names its line
   // and column; in the inspector, an assembly error names

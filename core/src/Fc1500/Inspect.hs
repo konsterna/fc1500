@@ -544,6 +544,7 @@ instructionText heap instruction =
     Car -> "CAR"
     Cdr -> "CDR"
     Atom -> "ATOM"
+    Time -> "TIME"
     Stop -> "STOP"
 
 -- | One dump frame as a frame snapshot: a call frame with

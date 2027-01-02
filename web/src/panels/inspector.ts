@@ -1,4 +1,5 @@
 import {
+  liveClockSeconds,
   loadDisassemble,
   loadInspect,
   loadInspectValue,
@@ -57,12 +58,17 @@ const registerText = (entries: readonly string[] | undefined): string =>
  * DOM wiring and the Run timer only.
  */
 export const mountInspector = (root: Element, currentBudget: () => string): void => {
-  const inspect = loadInspect(currentBudget);
-  const inspectValue = loadInspectValue(currentBudget);
+  // The run's clock reading (SPEC 5.7): fixed when the
+  // program is loaded and again at Reset, and read by every
+  // replay until then, so the states are one run's states.
+  let clockReading = liveClockSeconds();
+  const fixedClock = (): number => clockReading;
+  const inspect = loadInspect(currentBudget, fixedClock);
+  const inspectValue = loadInspectValue(currentBudget, fixedClock);
   const disassemble = loadDisassemble();
-  const overCall = loadStepOver(currentBudget);
-  const outCall = loadStepOut(currentBudget);
-  const watchCall = loadRunWatch(currentBudget);
+  const overCall = loadStepOver(currentBudget, fixedClock);
+  const outCall = loadStepOut(currentBudget, fixedClock);
+  const watchCall = loadRunWatch(currentBudget, fixedClock);
   const holder: { state: InspectorState } = {
     state: refresh(createInspector(DEFAULT_SOURCE), inspect),
   };
@@ -394,12 +400,14 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
     apply(pause(holder.state));
   });
   resetButton.addEventListener('click', () => {
+    clockReading = liveClockSeconds();
     apply(resetInspector(holder.state, inspect));
   });
   // The editor (ADR 0017) commits on blur, as the text
   // area committed on change: the listing is re-read and
   // the run starts over from the committed text.
   createSourceEditor(editorHost, DEFAULT_SOURCE, (text) => {
+    clockReading = liveClockSeconds();
     updateListing(text);
     apply(setWatch(setSource(text, inspect), watchInput.value));
   });

@@ -33,6 +33,7 @@ spec = do
               vectorCells = Just 0,
               vectorStepBudget = Nothing,
               vectorCellBudget = Nothing,
+              vectorClock = Nothing,
               vectorProgram = "LDC 40\nLDC 2\nADD\nSTOP\n"
             }
 
@@ -43,6 +44,13 @@ spec = do
           vectorExpect vector `shouldBe` ExpectFault "StepBudgetExhausted"
           vectorStepBudget vector `shouldBe` Just 50
           vectorSteps vector `shouldBe` Nothing
+        Left err -> expectationFailure ("parse failed: " <> show err)
+
+    it "parses a clock field and runs under it" $ do
+      case parseVector clockText of
+        Right vector -> do
+          vectorClock vector `shouldBe` Just 45296
+          checkVector vector `shouldBe` Nothing
         Left err -> expectationFailure ("parse failed: " <> show err)
 
     it "parses the value notation" $ do
@@ -242,6 +250,19 @@ stepBudgetText =
       "  LD 1",
       "  AP",
       "  RTN"
+    ]
+
+clockText :: Text
+clockText =
+  Text.unlines
+    [ "name: clock-time",
+      "expect: halt 45296",
+      "steps: 2",
+      "cells: 0",
+      "clock: 45296",
+      "",
+      "TIME",
+      "STOP"
     ]
 
 divZeroFaultText :: Text

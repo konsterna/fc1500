@@ -21,11 +21,12 @@ export type ConsoleResult = {
   readonly program: string;
 };
 
-/** One scrollback entry: the expression, and either its run or the error line the device itself would show. */
+/** One scrollback entry: the expression, and either its run or the error line the device itself would show. The clock reading the entry was evaluated under (SPEC 5.7) is kept with it, so its expansion replays the same run. */
 export type ConsoleEntry = {
   readonly expression: string;
   readonly result: ConsoleResult | null;
   readonly error: string | null;
+  readonly clock: number;
   readonly expanded: readonly string[];
   readonly valueNodes: Readonly<Record<string, ValueNode>>;
 };
@@ -69,6 +70,7 @@ export const runConsole = (
   state: ConsoleState,
   run: ConsoleRunFunction,
   expression: string,
+  clock: number,
 ): ConsoleState => {
   if (expression.trim() === '') {
     return state;
@@ -78,7 +80,7 @@ export const runConsole = (
     return {
       entries: [
         ...state.entries,
-        { expression, result: null, error: result.text, expanded: [], valueNodes: {} },
+        { expression, result: null, error: result.text, clock, expanded: [], valueNodes: {} },
       ],
     };
   }
@@ -91,6 +93,7 @@ export const runConsole = (
           expression,
           result: null,
           error: 'ERROR: CORE FAULT',
+          clock,
           expanded: [],
           valueNodes: {},
         },
@@ -100,7 +103,7 @@ export const runConsole = (
   return {
     entries: [
       ...state.entries,
-      { expression, result: parsed, error: null, expanded: [], valueNodes: {} },
+      { expression, result: parsed, error: null, clock, expanded: [], valueNodes: {} },
     ],
   };
 };

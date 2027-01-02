@@ -40,6 +40,9 @@ data Vector = Vector
     vectorCells :: Maybe Int,
     vectorStepBudget :: Maybe Int,
     vectorCellBudget :: Maybe Int,
+    -- | The run's clock reading (SPEC 1.4); absent means
+    -- the default reading of zero.
+    vectorClock :: Maybe Int,
     -- | The program text, verbatim.
     vectorProgram :: Text
   }
@@ -233,6 +236,7 @@ buildVector fields program = do
   cells <- integerField "cells"
   stepBudget <- budgetField "step-budget"
   cellBudget <- budgetField "cell-budget"
+  clock <- integerField "clock"
   case expectation of
     ExpectHalt _ ->
       case steps of
@@ -253,11 +257,12 @@ buildVector fields program = do
         vectorCells = fieldNumber cells,
         vectorStepBudget = fieldNumber stepBudget,
         vectorCellBudget = fieldNumber cellBudget,
+        vectorClock = fieldNumber clock,
         vectorProgram = program
       }
   where
     knownKeys =
-      ["name", "expect", "steps", "cells", "step-budget", "cell-budget"]
+      ["name", "expect", "steps", "cells", "step-budget", "cell-budget", "clock"]
     checkKeys _ [] = Right ()
     checkKeys seen (field : rest)
       | fieldKey field `notElem` knownKeys =
@@ -491,7 +496,12 @@ checkVector vector =
                   fromMaybe
                     (configCellBudget defaultConfig)
                     (vectorCellBudget vector),
-                configStepBudget = vectorStepBudget vector
+                configStepBudget = vectorStepBudget vector,
+                configClock =
+                  maybe
+                    (configClock defaultConfig)
+                    toInteger
+                    (vectorClock vector)
               }
        in case runMachine config code of
             Halted value steps cells heap ->

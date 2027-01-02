@@ -37,12 +37,30 @@ const call = (
   return isCoreResult(result) ? result : { ok: false, text: 'ERROR: CORE FAULT' };
 };
 
+/**
+ * The live clock reading (SPEC 1.4): the seconds since
+ * midnight on the visitor's clock, taken at the moment of
+ * the call. An evaluation takes its reading when it begins.
+ */
+export const liveClockSeconds = (): number => {
+  const now = new Date();
+  return now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+};
+
+/**
+ * The configuration text the bridge takes as a budgeted
+ * call's last argument (ADR 0018): the cell budget, a
+ * space, and the run's clock reading.
+ */
+export const configText = (budget: string, clock: number): string =>
+  `${budget} ${String(clock)}`;
+
 /** The core the page booted with, read from the bridge global. */
 export const loadCore = (): Core => {
   const bridge = globalThis.fc1500;
   return {
     evaluate: (definitions, expression, budget) =>
-      call(bridge?.evaluate, definitions, expression, budget),
+      call(bridge?.evaluate, definitions, expression, configText(budget, liveClockSeconds())),
     checkDefinition: (definition) => call(bridge?.checkDefinition, definition, '', ''),
     checkName: (definitions, name) => call(bridge?.checkName, definitions, name, ''),
   };
@@ -56,20 +74,30 @@ export type InspectFunction = (source: string, steps: string) => CoreResult;
  * bridge global. The budget is read at each call from the
  * given source - the device session's expansion state (SPEC
  * 5.8) - so the inspector runs under the configuration the
- * module selects, as the device does.
+ * module selects, as the device does; the clock reading is
+ * read from its own source, the reading the panel fixed
+ * for the run (SPEC 5.7).
  */
-export const loadInspect = (currentBudget: () => string): InspectFunction => {
+export const loadInspect = (
+  currentBudget: () => string,
+  currentClock: () => number,
+): InspectFunction => {
   const bridge = globalThis.fc1500;
-  return (source, steps) => call(bridge?.inspect, source, steps, currentBudget());
+  return (source, steps) =>
+    call(bridge?.inspect, source, steps, configText(currentBudget(), currentClock()));
 };
 
 /** The value-tree bridge call (SPEC 5.7): a program text and a query - a step count and a value address in one text, as the bridge packs them (ADR 0012) - answered by a tree text or an error line. */
 export type InspectValueFunction = (source: string, query: string) => CoreResult;
 
-/** The inspectValue call the page booted with, read from the bridge global; the budget is read at each call, as the inspector's is. */
-export const loadInspectValue = (currentBudget: () => string): InspectValueFunction => {
+/** The inspectValue call the page booted with, read from the bridge global; the budget and the clock reading are read at each call, as the inspector's are. */
+export const loadInspectValue = (
+  currentBudget: () => string,
+  currentClock: () => number,
+): InspectValueFunction => {
   const bridge = globalThis.fc1500;
-  return (source, query) => call(bridge?.inspectValue, source, query, currentBudget());
+  return (source, query) =>
+    call(bridge?.inspectValue, source, query, configText(currentBudget(), currentClock()));
 };
 
 /** The listing bridge call (SPEC 5.7): a program text, answered by its canonical disassembly or the assembly error line. */
@@ -82,34 +110,52 @@ export const loadDisassemble = (): DisassembleFunction => {
 };
 
 /** The stepOver call the page booted with: the inspector's call shape, answered by the snapshot the step over lands on. */
-export const loadStepOver = (currentBudget: () => string): InspectFunction => {
+export const loadStepOver = (
+  currentBudget: () => string,
+  currentClock: () => number,
+): InspectFunction => {
   const bridge = globalThis.fc1500;
-  return (source, steps) => call(bridge?.stepOver, source, steps, currentBudget());
+  return (source, steps) =>
+    call(bridge?.stepOver, source, steps, configText(currentBudget(), currentClock()));
 };
 
 /** The stepOut call the page booted with: the inspector's call shape, answered by the snapshot the step out lands on. */
-export const loadStepOut = (currentBudget: () => string): InspectFunction => {
+export const loadStepOut = (
+  currentBudget: () => string,
+  currentClock: () => number,
+): InspectFunction => {
   const bridge = globalThis.fc1500;
-  return (source, steps) => call(bridge?.stepOut, source, steps, currentBudget());
+  return (source, steps) =>
+    call(bridge?.stepOut, source, steps, configText(currentBudget(), currentClock()));
 };
 
 /** The runWatch call the page booted with: the inspector's call shape - the query packs the step count and the watch text - answered by the snapshot where the watch stops the run, or by the watch's refusal line. */
-export const loadRunWatch = (currentBudget: () => string): InspectFunction => {
+export const loadRunWatch = (
+  currentBudget: () => string,
+  currentClock: () => number,
+): InspectFunction => {
   const bridge = globalThis.fc1500;
-  return (source, query) => call(bridge?.runWatch, source, query, currentBudget());
+  return (source, query) =>
+    call(bridge?.runWatch, source, query, configText(currentBudget(), currentClock()));
 };
 
 /** The console's evaluation call (SPEC 5.7): one expression, answered by its run in compound form or by the device's error line. The definitions and the budget are read at each call, from the device session as it stands. */
 export type ConsoleRunFunction = (expression: string) => CoreResult;
 
-/** The consoleRun call the page booted with, read from the bridge global. */
+/** The consoleRun call the page booted with, read from the bridge global; the clock source gives the reading the entry being evaluated takes, which the entry then keeps (SPEC 5.7). */
 export const loadConsoleRun = (
   currentDefinitions: () => string,
   currentBudget: () => string,
+  currentClock: () => number,
 ): ConsoleRunFunction => {
   const bridge = globalThis.fc1500;
   return (expression) =>
-    call(bridge?.consoleRun, currentDefinitions(), expression, currentBudget());
+    call(
+      bridge?.consoleRun,
+      currentDefinitions(),
+      expression,
+      configText(currentBudget(), currentClock()),
+    );
 };
 
 /** The program file check of SPEC 4.3: a file's text, answered by its definition count or an error line. */
@@ -141,5 +187,10 @@ export type PlotTraceFunction = (definitions: string, expression: string) => Cor
 export const loadPlotTrace = (currentBudget: () => string): PlotTraceFunction => {
   const bridge = globalThis.fc1500;
   return (definitions, expression) =>
-    call(bridge?.plotTrace, definitions, expression, currentBudget());
+    call(
+      bridge?.plotTrace,
+      definitions,
+      expression,
+      configText(currentBudget(), liveClockSeconds()),
+    );
 };
