@@ -26,19 +26,34 @@ body {
   min-height: 0;
 }
 
-#app > h1 {
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem 1rem;
+  background: #1e1f24;
+  border-bottom: 1px solid #2b2c31;
+}
+
+.page-header h1 {
   font-size: 1.15rem;
   font-weight: 650;
   letter-spacing: 0.02em;
   margin: 0;
-  padding: 0.8rem 1rem 0.15rem;
 }
 
 .page-status {
-  margin: 0;
-  padding: 0 1rem 0.7rem;
+  margin: 0.3rem 0 0;
   font-size: 0.85rem;
   color: #9a978c;
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
 }
 
 #core-status {
@@ -110,33 +125,36 @@ body {
   gap: 1.25rem;
 }
 
+/* A toolbox toolbar, not a card: a flat band across the
+   pane's full width, its own background against the pane,
+   no padding of its own - the items sit flush in it. */
 .device-toolbar {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 1rem;
-  width: 100%;
-  max-width: 1170px;
-  margin: 0 auto;
-  padding: 0.4rem 0.5rem 0.4rem 0.8rem;
-  border: 1px solid #33343b;
-  border-radius: 8px;
-  background: #202127;
+  height: 2.3rem;
+  margin: -1.1rem -1.1rem 0;
+  padding: 0;
+  background: #2a2b32;
+  border-bottom: 1px solid #3a3b42;
   box-sizing: border-box;
 }
 
 .device-toolbar-status {
+  display: flex;
+  align-items: center;
+  padding-left: 0.9rem;
   font-family: ui-monospace, monospace;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: #c9c6bb;
 }
 
 .device-settings-button {
-  width: 2rem;
-  height: 2rem;
+  width: 2.6rem;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  border: none;
+  border-radius: 0;
   background: transparent;
   color: #c9c6bb;
   font-size: 1.05rem;
@@ -145,7 +163,7 @@ body {
 }
 
 .device-settings-button:hover {
-  background: #383941;
+  background: #3d3e47;
   color: #ffffff;
 }
 
@@ -185,23 +203,40 @@ body {
   margin-top: 1rem;
 }
 
+/* The reading panes - guide, library, program file - are
+   set like a Markdown page: a readable line, air between
+   paragraphs, and a hairline between one item and the
+   next, so the items read as items. */
+.getting-started p,
+.program-library p,
+.program-file p {
+  line-height: 1.65;
+}
+
+.getting-started > p {
+  margin: 0 0 0.5rem;
+}
+
 .guide-step {
-  margin-top: 1rem;
+  margin-top: 1.4rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid #2b2c31;
 }
 
 .guide-step h3 {
   font-size: 1rem;
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.5rem;
 }
 
 .guide-step p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.75rem;
 }
 
 .program-file-controls {
   display: flex;
   gap: 0.75rem;
   align-items: center;
+  margin-bottom: 0.75rem;
 }
 
 .plotter-controls {
@@ -222,20 +257,26 @@ body {
 }
 
 .library-entry {
-  margin-bottom: 1.5rem;
+  margin-top: 1.4rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid #2b2c31;
+}
+
+.library-entry:first-of-type {
+  margin-top: 0.5rem;
 }
 
 .library-entry h3 {
   font-size: 1rem;
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.5rem;
 }
 
 .library-entry p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.75rem;
 }
 
 .library-entry pre {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.75rem;
   padding: 0.6rem;
   border: 1px solid #3a3b42;
   border-radius: 6px;
