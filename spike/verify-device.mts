@@ -356,6 +356,54 @@ try {
   await waitForInspectorStatus('Steps 0');
   console.log('inspector scenario: expandable values OK');
 
+  // Step over, step out, and the listing (#100, SPEC 5.7):
+  // the listing marks DUM at step 0. Stepping over the RAP
+  // at step 3 lands just after the whole call returns -
+  // step 76, with 120 on the stack and STOP marked. From
+  // inside the recursion at step 14 the mark stands in the
+  // fact block, and step out lands just after the inner
+  // call's return: step 73, with one frame fewer.
+  const currentLine = async (): Promise<string> => {
+    const text = await page.locator('#inspector-listing .current').textContent();
+    return (text ?? '').trim();
+  };
+  if ((await currentLine()) !== 'DUM') {
+    throw new Error('the listing should mark DUM at step 0');
+  }
+  await page.locator('#inspector-step').click();
+  await page.locator('#inspector-step').click();
+  await page.locator('#inspector-step').click();
+  await waitForInspectorStatus('Steps 3');
+  await page.locator('#inspector-over').click();
+  await waitForInspectorStatus('Steps 76');
+  const stackAfterOver = await page.locator('#inspector-s').textContent();
+  if (stackAfterOver !== '120') {
+    throw new Error(
+      `step over the RAP should land with 120 on the stack, got ${JSON.stringify(stackAfterOver)}`,
+    );
+  }
+  if ((await currentLine()) !== 'STOP') {
+    throw new Error('the listing should mark STOP after the step over');
+  }
+  await page.locator('#inspector-reset').click();
+  await waitForInspectorStatus('Steps 0');
+  for (let i = 0; i < 14; i += 1) {
+    await page.locator('#inspector-step').click();
+  }
+  await waitForInspectorStatus('Steps 14');
+  if ((await currentLine()) !== 'LD 0') {
+    throw new Error('the listing should mark the fact body LD 0 at step 14');
+  }
+  await page.locator('#inspector-out').click();
+  await waitForInspectorStatus('Steps 73');
+  const framesAfterOut = await page.locator('#inspector-d .inspector-frame').count();
+  if (framesAfterOut !== 2) {
+    throw new Error(`step out should leave 2 frames, got ${String(framesAfterOut)}`);
+  }
+  await page.locator('#inspector-reset').click();
+  await waitForInspectorStatus('Steps 0');
+  console.log('inspector scenario: step over, step out and the listing OK');
+
   // Program files (#25, SPEC section 4): the definitions on
   // the device (FACT, with F1 assigned to it) save to a file
   // whose text is the definitions themselves; a different

@@ -28,10 +28,13 @@ import {
 import {
   loadCheckProgram,
   loadCore,
+  loadDisassemble,
   loadInspect,
   loadInspectValue,
   loadPlotTrace,
   loadPlotTree,
+  loadStepOut,
+  loadStepOver,
 } from './core';
 import { LIBRARY } from './library';
 import { GUIDE_STEPS, runGuideStep } from './guide';
@@ -49,6 +52,8 @@ import {
   setSource,
   startRun,
   stepOnce,
+  stepOut,
+  stepOver,
   toggleValue,
   type InspectorState,
   type Snapshot,
@@ -419,6 +424,9 @@ const mountGuide = (
 const mountInspector = (root: Element, currentBudget: () => string): void => {
   const inspect = loadInspect(currentBudget);
   const inspectValue = loadInspectValue(currentBudget);
+  const disassemble = loadDisassemble();
+  const overCall = loadStepOver(currentBudget);
+  const outCall = loadStepOut(currentBudget);
   const holder: { state: InspectorState } = {
     state: refresh(createInspector(DEFAULT_SOURCE), inspect),
   };
@@ -444,10 +452,12 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
     return button;
   };
   const stepButton = makeButton('inspector-step', 'Step');
+  const overButton = makeButton('inspector-over', 'Step over');
+  const outButton = makeButton('inspector-out', 'Step out');
   const runButton = makeButton('inspector-run', 'Run');
   const pauseButton = makeButton('inspector-pause', 'Pause');
   const resetButton = makeButton('inspector-reset', 'Reset');
-  controls.append(stepButton, runButton, pauseButton, resetButton);
+  controls.append(stepButton, overButton, outButton, runButton, pauseButton, resetButton);
   const status = document.createElement('p');
   status.setAttribute('id', 'inspector-status');
   const registers = document.createElement('div');
@@ -492,8 +502,65 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   frameDetailBox.classList.add('inspector-values');
   dumpBox.append(dumpCaption, framesBox, frameDetailBox);
   registers.append(dumpBox);
-  section.append(heading, source, controls, status, registers);
+  // The listing (SPEC 5.7): the program in canonical
+  // disassembly, with the current instruction marked.
+  const listingWrap = document.createElement('div');
+  const listingCaption = document.createElement('h3');
+  listingCaption.append(document.createTextNode('Listing'));
+  const listingBox = document.createElement('div');
+  listingBox.setAttribute('id', 'inspector-listing');
+  listingBox.classList.add('inspector-listing');
+  listingWrap.append(listingCaption, listingBox);
+  section.append(heading, source, controls, status, registers, listingWrap);
   root.append(section);
+
+  // One listing line: its text, and for an instruction line
+  // the block it belongs to and its offset in the block -
+  // the two facts the snapshot's mark names. Headers and
+  // blank separators belong to no block.
+  type ListingLine = {
+    readonly text: string;
+    readonly block: string | null;
+    readonly offset: number | null;
+  };
+  type ListingFold = {
+    readonly block: string;
+    readonly offset: number;
+    readonly lines: readonly ListingLine[];
+  };
+  const parseListing = (text: string): readonly ListingLine[] => {
+    const raw = text.split('\n');
+    const body = raw.at(-1) === '' ? raw.slice(0, -1) : raw;
+    const folded = body.reduce<ListingFold>(
+      (acc, line) => {
+        if (line === '') {
+          return { ...acc, lines: [...acc.lines, { text: '', block: null, offset: null }] };
+        }
+        if (!line.startsWith(' ') && line.endsWith(':')) {
+          return {
+            block: line.slice(0, -1),
+            offset: 0,
+            lines: [...acc.lines, { text: line, block: null, offset: null }],
+          };
+        }
+        return {
+          ...acc,
+          offset: acc.offset + 1,
+          lines: [...acc.lines, { text: line, block: acc.block, offset: acc.offset }],
+        };
+      },
+      { block: 'main', offset: 0, lines: [] },
+    );
+    return folded.lines;
+  };
+  let listingLines: readonly ListingLine[] = [];
+  const updateListing = (sourceText: string): void => {
+    const result = disassemble(sourceText);
+    listingLines = result.ok
+      ? parseListing(result.text)
+      : [{ text: result.text, block: null, offset: null }];
+  };
+  updateListing(DEFAULT_SOURCE);
 
   // The rows of one value and, while its path is open, of
   // its components under it (SPEC 5.7). A root's expandable
@@ -628,6 +695,17 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
       });
     }
     fillValueBox(frameDetailBox, detailRows, detailRows.length === 0);
+    const at = state.snapshot?.at ?? null;
+    const listingEls = listingLines.map((line) => {
+      const el = document.createElement('div');
+      el.classList.add('inspector-listing-line');
+      if (at?.block !== undefined && line.block === at.block && line.offset === at.offset) {
+        el.classList.add('current');
+      }
+      el.append(document.createTextNode(line.text === '' ? ' ' : line.text));
+      return el;
+    });
+    listingBox.replaceChildren(...listingEls);
   };
   const stopTimer = (): void => {
     if (timer !== undefined) {
@@ -645,6 +723,12 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
   stepButton.addEventListener('click', () => {
     apply(stepOnce(holder.state, inspect));
   });
+  overButton.addEventListener('click', () => {
+    apply(stepOver(holder.state, overCall));
+  });
+  outButton.addEventListener('click', () => {
+    apply(stepOut(holder.state, outCall));
+  });
   runButton.addEventListener('click', () => {
     apply(startRun(holder.state));
     if (holder.state.running && timer === undefined) {
@@ -660,6 +744,7 @@ const mountInspector = (root: Element, currentBudget: () => string): void => {
     apply(resetInspector(holder.state, inspect));
   });
   source.addEventListener('change', () => {
+    updateListing(source.value);
     apply(setSource(source.value, inspect));
   });
   render();

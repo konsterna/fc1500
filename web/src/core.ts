@@ -72,6 +72,27 @@ export const loadInspectValue = (currentBudget: () => string): InspectValueFunct
   return (source, query) => call(bridge?.inspectValue, source, query, currentBudget());
 };
 
+/** The listing bridge call (SPEC 5.7): a program text, answered by its canonical disassembly or the assembly error line. */
+export type DisassembleFunction = (source: string) => CoreResult;
+
+/** The disassemble call the page booted with, read from the bridge global. */
+export const loadDisassemble = (): DisassembleFunction => {
+  const bridge = globalThis.fc1500;
+  return (source) => call(bridge?.disassemble, source, '', '');
+};
+
+/** The stepOver call the page booted with: the inspector's call shape, answered by the snapshot the step over lands on. */
+export const loadStepOver = (currentBudget: () => string): InspectFunction => {
+  const bridge = globalThis.fc1500;
+  return (source, steps) => call(bridge?.stepOver, source, steps, currentBudget());
+};
+
+/** The stepOut call the page booted with: the inspector's call shape, answered by the snapshot the step out lands on. */
+export const loadStepOut = (currentBudget: () => string): InspectFunction => {
+  const bridge = globalThis.fc1500;
+  return (source, steps) => call(bridge?.stepOut, source, steps, currentBudget());
+};
+
 /** The program file check of SPEC 4.3: a file's text, answered by its definition count or an error line. */
 export type CheckProgramFunction = (source: string) => CoreResult;
 

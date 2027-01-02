@@ -12,17 +12,21 @@ module Fc1500.Inspect
     FrameSnapshot (..),
     Snapshot (..),
     SnapshotStatus (..),
+    disassembleSource,
     inspectSteps,
     inspectSource,
     snapshotText,
+    stepOutSource,
+    stepOverSource,
     valueTreeText,
   )
 where
 
 import Data.Char (digitToInt, isDigit)
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Fc1500.Asm (assemble)
+import Fc1500.Asm (assemble, disassemble, programBlocks)
 import Fc1500.Display (displayAsmError, displayFault, displayReadValue, displayValue)
 import Fc1500.Heap (Cell (..), Heap, fetchCell, heapSize, readBack)
 import Fc1500.Machine
@@ -79,7 +83,13 @@ data Snapshot = Snapshot
     snapshotStack :: [Text],
     snapshotEnv :: [Text],
     snapshotControl :: [Text],
-    snapshotDump :: [FrameSnapshot]
+    snapshotDump :: [FrameSnapshot],
+    -- | The current instruction's place in the program's
+    -- listing (SPEC 5.7): the first block, in disassembly
+    -- order, whose instruction list the control list
+    -- continues, and the offset at which it continues it.
+    -- Nothing when the control list is empty.
+    snapshotAt :: Maybe (Text, Int)
   }
   deriving (Eq, Show)
 
@@ -106,10 +116,7 @@ advance config code = go (initialState code)
 -- fault, and snapshot where it stands.
 inspectSteps :: Config -> Code -> Int -> Snapshot
 inspectSteps config code count =
-  case advance config code count of
-    (state, status@(SnapshotFaulted _ _)) ->
-      snapshotOf status state (stateSteps state + 1)
-    (state, status) -> snapshotOf status state (stateSteps state)
+  finishSnapshot (blocksOf code) (advance config code count)
 
 -- | Assemble a program's source and step it under the given
 -- configuration - the default, or the heap expansion
@@ -121,10 +128,162 @@ inspectSource config source count =
     Left err -> Left (displayAsmError err)
     Right code -> Right (inspectSteps config code count)
 
+-- | The canonical disassembly of a program's source (SPEC
+-- 2.5): the listing the panel shows. An assembly error is
+-- the left value, in display form; disassembling assembled
+-- code cannot fail, since its constants are literals.
+disassembleSource :: Text -> Either Text Text
+disassembleSource source =
+  case assemble source of
+    Left err -> Left (displayAsmError err)
+    Right code ->
+      case disassemble code of
+        Right text -> Right text
+        Left _ -> Left "ERROR: CORE FAULT"
+
+-- | Step a program to a step count, then step over one call
+-- (SPEC 5.7): on an AP or RAP, run until the frame the call
+-- saved has been restored by its RTN; on any other
+-- instruction, one step. A state that is not running is
+-- returned as it stands.
+stepOverSource :: Config -> Text -> Int -> Either Text Snapshot
+stepOverSource config source count =
+  case assemble source of
+    Left err -> Left (displayAsmError err)
+    Right code ->
+      let (state, status) = advance config code count
+       in Right
+            ( finishSnapshot
+                (blocksOf code)
+                ( case status of
+                    SnapshotRunning -> stepTargetOver config state
+                    _ -> (state, status)
+                )
+            )
+
+-- | Step a program to a step count, then step out of the
+-- current call (SPEC 5.7): run until the most recently saved
+-- call frame has been restored by its RTN, or to the end of
+-- the run when no call frame is saved. A state that is not
+-- running is returned as it stands.
+stepOutSource :: Config -> Text -> Int -> Either Text Snapshot
+stepOutSource config source count =
+  case assemble source of
+    Left err -> Left (displayAsmError err)
+    Right code ->
+      let (state, status) = advance config code count
+       in Right
+            ( finishSnapshot
+                (blocksOf code)
+                ( case status of
+                    SnapshotRunning -> stepTargetOut config state
+                    _ -> (state, status)
+                )
+            )
+
+-- | The bound on stepping of every kind (SPEC 5.7): no
+-- panel state stands past this many steps.
+stepCeiling :: Int
+stepCeiling = 100000
+
+-- | The state a step over stops at, from a running state.
+stepTargetOver :: Config -> MachineState -> (MachineState, SnapshotStatus)
+stepTargetOver config state =
+  case stateControl state of
+    (Ap : _) -> runUntilCalls config (callFrameCount state) state
+    (Rap : _) -> runUntilCalls config (callFrameCount state) state
+    _ -> runUntil config 1 (const False) state
+
+-- | The state a step out stops at, from a running state:
+-- the state in which the call-frame count first falls below
+-- the count the state started with. At the top level the
+-- count starts at zero and never falls, so the run goes to
+-- its end.
+stepTargetOut :: Config -> MachineState -> (MachineState, SnapshotStatus)
+stepTargetOut config state =
+  runUntil
+    config
+    (stepCeiling - stateSteps state)
+    (\next -> callFrameCount next < callFrameCount state)
+    state
+
+-- | Step the call the state's control begins with, then
+-- keep stepping until the call-frame count is back to the
+-- given count: the frame the call saved has been restored.
+runUntilCalls :: Config -> Int -> MachineState -> (MachineState, SnapshotStatus)
+runUntilCalls config target state =
+  runUntil
+    config
+    (stepCeiling - stateSteps state)
+    (\next -> callFrameCount next == target)
+    state
+
+-- | Step from a state, at most the given number of steps,
+-- until the condition holds of a reached state or the run
+-- ends. The condition is checked after each step, never of
+-- the starting state.
+runUntil ::
+  Config ->
+  Int ->
+  (MachineState -> Bool) ->
+  MachineState ->
+  (MachineState, SnapshotStatus)
+runUntil config budget done state
+  | budget <= 0 = (state, SnapshotRunning)
+  | otherwise =
+      case step config state of
+        Left fault -> (state, SnapshotFaulted fault (displayFault fault))
+        Right (Halt final value) ->
+          (final, SnapshotHalted (displayValue (stateHeap final) value))
+        Right (Continue next)
+          | done next -> (next, SnapshotRunning)
+          | otherwise -> runUntil config (budget - 1) done next
+
+-- | The call frames a state's dump holds: AP and RAP save
+-- one each, RTN restores one, and SEL's branch frames do
+-- not count.
+callFrameCount :: MachineState -> Int
+callFrameCount state = length (filter isCallFrame (stateDump state))
+  where
+    isCallFrame (CallFrame {}) = True
+    isCallFrame (ControlFrame _) = False
+
+-- | Snapshot a stepped outcome: a fault's step count
+-- includes the faulting instruction (5.7), which the state
+-- before it does not count.
+finishSnapshot :: [(Text, Code)] -> (MachineState, SnapshotStatus) -> Snapshot
+finishSnapshot blocks (state, status@(SnapshotFaulted _ _)) =
+  snapshotOf blocks status state (stateSteps state + 1)
+finishSnapshot blocks (state, status) =
+  snapshotOf blocks status state (stateSteps state)
+
+-- | A program's blocks with their canonical names, for the
+-- listing mark. Assembled code always has them; the empty
+-- fallback is unreachable and only keeps the function total.
+blocksOf :: Code -> [(Text, Code)]
+blocksOf code =
+  case programBlocks code of
+    Right blocks -> blocks
+    Left _ -> []
+
+-- | The place a control list continues a program: the first
+-- block, in disassembly order, and the first offset in it,
+-- whose instruction list the control list is a suffix of.
+-- An empty control list continues nothing.
+locateControl :: [(Text, Code)] -> Code -> Maybe (Text, Int)
+locateControl _ [] = Nothing
+locateControl blocks control =
+  listToMaybe
+    [ (name, offset)
+    | (name, block) <- blocks,
+      offset <- [0 .. length block - length control],
+      drop offset block == control
+    ]
+
 -- | Render a machine state as a snapshot with the given
 -- status and step count.
-snapshotOf :: SnapshotStatus -> MachineState -> Int -> Snapshot
-snapshotOf status state steps =
+snapshotOf :: [(Text, Code)] -> SnapshotStatus -> MachineState -> Int -> Snapshot
+snapshotOf blocks status state steps =
   Snapshot
     { snapshotStatus = status,
       snapshotSteps = steps,
@@ -132,7 +291,8 @@ snapshotOf status state steps =
       snapshotStack = map valueText (stateStack state),
       snapshotEnv = envTexts heap (stateEnv state),
       snapshotControl = map (instructionText heap) (stateControl state),
-      snapshotDump = map (frameSnapshotOf heap) (stateDump state)
+      snapshotDump = map (frameSnapshotOf heap) (stateDump state),
+      snapshotAt = locateControl blocks (stateControl state)
     }
   where
     heap = stateHeap state
@@ -220,6 +380,7 @@ snapshotText snap =
       "STEPS " <> Text.pack (show (snapshotSteps snap)),
       "CELLS " <> Text.pack (show (snapshotCells snap))
     ]
+      <> atLines
       <> outcomeLines
       <> map ("S " <>) (snapshotStack snap)
       <> map ("E " <>) (snapshotEnv snap)
@@ -231,6 +392,10 @@ snapshotText snap =
         SnapshotRunning -> ("running", [])
         SnapshotHalted value -> ("halted", ["VALUE " <> value])
         SnapshotFaulted _ line -> ("faulted", ["FAULT " <> line])
+    atLines =
+      case snapshotAt snap of
+        Just (name, offset) -> ["AT " <> name <> " " <> Text.pack (show offset)]
+        Nothing -> []
     frameLines frame =
       [ "D " <> kindWord (frameKind frame)
       ]

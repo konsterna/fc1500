@@ -8,6 +8,7 @@
 module Fc1500.Asm
   ( assemble,
     disassemble,
+    programBlocks,
     AsmError (..),
     DisasmError (..),
   )
@@ -415,6 +416,16 @@ disassemble :: Code -> Either DisasmError Text
 disassemble code = do
   blocks <- assignLabels code
   pure (renderProgram code blocks)
+
+-- | Every block of a program with its canonical name: the
+-- main block first, under the name "main", then the labeled
+-- blocks in assignment order - the order 'disassemble'
+-- prints them, under the names it prints. Identical blocks
+-- share one name, as they share one printed block.
+programBlocks :: Code -> Either DisasmError [(Text, Code)]
+programBlocks code = do
+  blocks <- assignLabels code
+  pure (("main", code) : blocks)
 
 -- | The labeller's state: which code lists already have a
 -- label, the labeled blocks in assignment order, the next
