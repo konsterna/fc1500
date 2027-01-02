@@ -38,7 +38,7 @@ literal     := integer | "true" | "false" | "nil" | text
 nullary     := "DUM" | "AP" | "RAP" | "RTN" | "JOIN"
              | "ADD" | "SUB" | "MUL" | "DIV" | "REM"
              | "EQ" | "LT" | "GT"
-             | "CONS" | "CAR" | "CDR" | "ATOM" | "TIME" | "STOP"
+             | "CONS" | "CAR" | "CDR" | "ATOM" | "BEEP" | "TIME" | "STOP"
 ```
 
 The first block has no header and is the program's main block; every later block begins with a header.
@@ -72,6 +72,7 @@ The semantics of every instruction are fixed in 1.3; this reference fixes the te
 - `CONS` — `( tail head — pair )`. Push the pair of the two values; a list is built tail first, head last. Costs 1 cell.
 - `CAR` — `( pair — head )`. `CDR` — `( pair — tail )`.
 - `ATOM` — `( v — boolean )`. Push whether v is not a pair.
+- `BEEP` — `( pitch length — )`. Record a sound event of the pitch below and the length on top, in the run's sound log (1.4).
 - `TIME` — `( — integer )`. Push the run's clock reading (1.4).
 - `STOP` — `( value — )`. Halt with the value on top of the stack.
 

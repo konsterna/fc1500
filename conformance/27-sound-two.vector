@@ -1,0 +1,15 @@
+; Two events, in the order they execute (SPEC 1.4).
+name: sound-two
+expect: halt nil
+steps: 8
+cells: 0
+sounds: 440:250 880:500
+
+LDC 440
+LDC 250
+BEEP
+LDC 880
+LDC 500
+BEEP
+LDC nil
+STOP

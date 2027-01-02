@@ -26,6 +26,7 @@ import Fc1500.Machine
   ( Config (..),
     Fault (..),
     Outcome (..),
+    SoundEvent (..),
     defaultConfig,
     runMachine,
   )
@@ -43,6 +44,9 @@ data Vector = Vector
     -- | The run's clock reading (SPEC 1.4); absent means
     -- the default reading of zero.
     vectorClock :: Maybe Int,
+    -- | The sound events the run must record, in order
+    -- (SPEC 1.4); absent means they are not compared.
+    vectorSounds :: Maybe [SoundEvent],
     -- | The program text, verbatim.
     vectorProgram :: Text
   }
@@ -113,6 +117,9 @@ data CheckFailure
     WrongSteps Int Int
   | -- | The cell count differs: expected, then actual.
     WrongCells Int Int
+  | -- | The sound log differs: the expected events, then
+    -- the recorded ones.
+    WrongSounds [SoundEvent] [SoundEvent]
   deriving (Eq, Show)
 
 -- | The name of a fault's constructor.
@@ -237,6 +244,7 @@ buildVector fields program = do
   stepBudget <- budgetField "step-budget"
   cellBudget <- budgetField "cell-budget"
   clock <- integerField "clock"
+  sounds <- soundsField
   case expectation of
     ExpectHalt _ ->
       case steps of
@@ -258,11 +266,20 @@ buildVector fields program = do
         vectorStepBudget = fieldNumber stepBudget,
         vectorCellBudget = fieldNumber cellBudget,
         vectorClock = fieldNumber clock,
+        vectorSounds = sounds,
         vectorProgram = program
       }
   where
     knownKeys =
-      ["name", "expect", "steps", "cells", "step-budget", "cell-budget", "clock"]
+      [ "name",
+        "expect",
+        "steps",
+        "cells",
+        "step-budget",
+        "cell-budget",
+        "clock",
+        "sounds"
+      ]
     checkKeys _ [] = Right ()
     checkKeys seen (field : rest)
       | fieldKey field `notElem` knownKeys =
@@ -292,6 +309,19 @@ buildVector fields program = do
       case parsed of
         Just (field, 0) -> Left (NonPositiveBudget (fieldLine field) key)
         _ -> Right parsed
+    soundsField =
+      case lookupField "sounds" fields of
+        Nothing -> Right Nothing
+        Just field ->
+          case parseSounds (fieldValue field) of
+            Just events -> Right (Just events)
+            Nothing ->
+              Left
+                ( MalformedField
+                    (fieldLine field)
+                    "sounds"
+                    (fieldValue field)
+                )
     fieldNumber = fmap snd
 
 lookupField :: Text -> [Field] -> Maybe Field
@@ -330,6 +360,24 @@ parseValueText text =
   case parseValueNotation 0 text of
     Right value -> Just value
     Left _ -> Nothing
+
+-- | Parse a sounds field value (SPEC 6.1): pitch:length
+-- pairs separated by spaces.
+parseSounds :: Text -> Maybe [SoundEvent]
+parseSounds text = traverse parseSound (Text.words text)
+  where
+    parseSound word =
+      case Text.splitOn ":" word of
+        [pitchText, lengthText] ->
+          SoundEvent <$> parseSigned pitchText <*> parseSigned lengthText
+        _ -> Nothing
+
+-- | Parse an integer with an optional leading minus.
+parseSigned :: Text -> Maybe Integer
+parseSigned text =
+  case Text.stripPrefix "-" text of
+    Just digits -> negate . toInteger <$> parseNonNegative digits
+    Nothing -> toInteger <$> parseNonNegative text
 
 -- | Parse a non-negative integer written in digits.
 parseNonNegative :: Text -> Maybe Int
@@ -504,7 +552,7 @@ checkVector vector =
                     (vectorClock vector)
               }
        in case runMachine config code of
-            Halted value steps cells heap ->
+            Halted value steps cells heap sounds ->
               case vectorExpect vector of
                 ExpectFault name ->
                   Just (ExpectedFaultGotHalt name (readBack heap value))
@@ -519,10 +567,17 @@ checkVector vector =
                             steps of
                             Just failure -> Just failure
                             Nothing ->
-                              checkCount
+                              case checkCount
                                 WrongCells
                                 (vectorCells vector)
-                                cells
+                                cells of
+                                Just failure -> Just failure
+                                Nothing ->
+                                  case vectorSounds vector of
+                                    Just wanted
+                                      | wanted /= sounds ->
+                                          Just (WrongSounds wanted sounds)
+                                    _ -> Nothing
             Faulted fault ->
               case vectorExpect vector of
                 ExpectHalt _ -> Just (ExpectedHaltGotFault fault)

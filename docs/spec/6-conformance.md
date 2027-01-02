@@ -15,6 +15,7 @@ A field line is a key, a colon, and a value. Lines beginning with a semicolon ar
 - `step-budget` (a positive integer): the run's step budget (1.4), overriding the runner's default of no step budget.
 - `cell-budget` (a positive integer): the run's cell budget (1.2), overriding the default budget of 1300 cells.
 - `clock` (a non-negative integer): the run's clock reading (1.4), the seconds since midnight the machine's clock showed when the run began. The default is 0.
+- `sounds` (pitch:length pairs, separated by spaces): the sound events the run must record, in order (1.4). Optional; when present, it is compared exactly.
 
 An unknown key, a key given twice, a missing required field, a malformed value, or a header with no program after it makes the file not a vector at all: the runner reports it as an error, not as a failed vector.
 

@@ -172,7 +172,7 @@ evaluateForConsole config definitionsSource expressionSource = do
   expression <- first displayParseError (parseExpression expressionSource)
   code <- first displayCompileError (compileExpression dictionary expression)
   case runMachine config code of
-    Halted _ steps _ _ ->
+    Halted _ steps _ _ _ ->
       Right (ConsoleRun (inspectSteps config code steps) (disassemblyOf code))
     Faulted fault -> Left (displayFault fault)
 
@@ -545,6 +545,7 @@ instructionText heap instruction =
     Cdr -> "CDR"
     Atom -> "ATOM"
     Time -> "TIME"
+    Beep -> "BEEP"
     Stop -> "STOP"
 
 -- | One dump frame as a frame snapshot: a call frame with

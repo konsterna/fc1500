@@ -763,6 +763,23 @@ try {
   }
   console.log('clock scenario: TIME in RUN and in the inspector OK');
 
+  // Sound (milestone 0.8.0, SPEC 5.4): BEEP evaluates to
+  // NIL on the device; the recorded event itself is pinned
+  // by the core tests and the conformance vectors, and the
+  // shell's synthesis has no headless observable. The CL
+  // presses bracket the phase because a message showing
+  // makes the first CL dismiss it and restore the line
+  // (SPEC 5.3): one press before typing clears the TIME
+  // line the clock phase left restored, and two after the
+  // evaluation dismiss the result and clear its line.
+  await clickKey('cl');
+  await page.keyboard.type('BEEP(440, 200)');
+  await clickKey('enter');
+  await waitForLabel('NIL');
+  await clickKey('cl');
+  await clickKey('cl');
+  console.log('sound scenario: BEEP evaluates to NIL on the device OK');
+
   // Error display (milestone 0.6.0): a positioned message on
   // both surfaces. On the LCD, a text error names its line
   // and column; in the inspector, an assembly error names

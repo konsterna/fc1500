@@ -51,7 +51,7 @@ export default tseslint.config(
   // pure modules these rules do cover.
   {
     files: ['src/main.ts', 'src/deviceview.ts', 'src/workbench.ts',
-      'src/sourceeditor.ts', 'src/panels/**/*.ts'],
+      'src/sourceeditor.ts', 'src/sound.ts', 'src/panels/**/*.ts'],
     rules: {
       'functional/immutable-data': 'off',
       'functional/no-let': 'off',

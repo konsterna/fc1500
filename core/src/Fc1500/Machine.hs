@@ -10,6 +10,7 @@ module Fc1500.Machine
     expandedConfig,
     expandedCellBudget,
     Fault (..),
+    SoundEvent (..),
     Outcome (..),
     MachineState (..),
     DumpFrame (..),
@@ -130,16 +131,26 @@ data Fault
     StepBudgetExhausted
   deriving (Eq, Show)
 
+-- | One recorded sound (SPEC 1.4): a pitch, in hertz, and
+-- a length, in milliseconds, as BEEP was given them.
+data SoundEvent = SoundEvent
+  { soundPitch :: Integer,
+    soundLength :: Integer
+  }
+  deriving (Eq, Show)
+
 -- | The result of a run: the halted value or the fault, with the
 -- counters of SPEC 1.4 and, on a halt, the final heap, against
--- which the halted value can be read back (ADR 0006).
+-- which the halted value can be read back (ADR 0006), and the
+-- sound log the run recorded (ADR 0019).
 data Outcome
   = -- | The machine halted with a value.
     Halted
       { outcomeValue :: Value,
         outcomeSteps :: Int,
         outcomeCells :: Int,
-        outcomeHeap :: Heap
+        outcomeHeap :: Heap,
+        outcomeSounds :: [SoundEvent]
       }
   | -- | The machine faulted.
     Faulted
@@ -157,19 +168,22 @@ data DumpFrame
     ControlFrame Code
   deriving (Eq, Show)
 
--- | The four SECD registers, the heap and the step counter.
+-- | The four SECD registers, the heap, the step counter
+-- and the sound log (SPEC 1.4), held newest first and
+-- reported in recording order by the run's outcome.
 data MachineState = MachineState
   { stateStack :: [Value],
     stateEnv :: Env,
     stateControl :: Code,
     stateDump :: [DumpFrame],
     stateHeap :: Heap,
-    stateSteps :: Int
+    stateSteps :: Int,
+    stateSounds :: [SoundEvent]
   }
   deriving (Eq, Show)
 
 -- | The initial state for a program: empty stack, environment,
--- dump and heap, a zeroed step counter.
+-- dump and heap, a zeroed step counter and an empty sound log.
 initialState :: Code -> MachineState
 initialState code =
   MachineState
@@ -178,7 +192,8 @@ initialState code =
       stateControl = code,
       stateDump = [],
       stateHeap = emptyHeap,
-      stateSteps = 0
+      stateSteps = 0,
+      stateSounds = []
     }
 
 -- | What one step can do: continue with a new state, or halt
@@ -201,6 +216,7 @@ runMachine config code = loop (initialState code)
             (stateSteps finalState)
             (heapSize (stateHeap finalState))
             (stateHeap finalState)
+            (reverse (stateSounds finalState))
         Right (Continue next) -> loop next
 
 -- | Advance the machine by one instruction. The step budget is
@@ -392,6 +408,20 @@ execute config instruction rest state =
           { stateStack = VInt (configClock config) : stateStack state,
             stateControl = rest
           }
+    Beep ->
+      case stateStack state of
+        top : below : stack' ->
+          case (below, top) of
+            (VInt pitch, VInt len) ->
+              continue
+                state
+                  { stateStack = stack',
+                    stateControl = rest,
+                    stateSounds = SoundEvent pitch len : stateSounds state
+                  }
+            (VInt _, _) -> Left (NotAnInteger instruction top)
+            (_, _) -> Left (NotAnInteger instruction below)
+        _ -> Left (StackUnderflow instruction)
     Stop -> haltFromStack state
 
 -- | Whether a value is a pair.

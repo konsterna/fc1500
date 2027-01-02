@@ -21,7 +21,7 @@ There are no statements and no assignment: a LET name, once defined, always stan
 
 A program text is a sequence of characters; whitespace (spaces, tabs, carriage returns and line feeds) separates tokens and is otherwise without meaning, so a text whose lines end in a carriage return and a line feed reads exactly as the same text with line feeds alone. The word REM, appearing where a token could start, begins a comment that runs to the end of the line; comments are discarded before parsing. A definition is not a line: a definition ends where the next definition begins (with LET or DEF) or at the end of the text, and an expression may span lines.
 
-Names and keywords are case-insensitive: `fact`, `Fact` and `FACT` are one name, and the canonical form of a name is its uppercase spelling. A name is an ASCII letter followed by ASCII letters and digits. The keywords LET, DEF, IF, THEN, ELSE, AND, OR, NOT, MOD and REM are reserved and cannot be used as names; neither can the literal words TRUE, FALSE and NIL, nor the built-in names CONS, HEAD, TAIL and TIME (3.6).
+Names and keywords are case-insensitive: `fact`, `Fact` and `FACT` are one name, and the canonical form of a name is its uppercase spelling. A name is an ASCII letter followed by ASCII letters and digits. The keywords LET, DEF, IF, THEN, ELSE, AND, OR, NOT, MOD and REM are reserved and cannot be used as names; neither can the literal words TRUE, FALSE and NIL, nor the built-in names CONS, HEAD, TAIL, BEEP and TIME (3.6).
 
 The literals are:
 
@@ -87,8 +87,9 @@ The language's values are the machine's values (1.1): integers, booleans, texts,
 - CONS(X, XS) is the pair of X and XS (the machine's CONS, 1.3): the machine's CONS pairs the value on top of the stack with the value below it, so the XS expression is evaluated before the X expression. A list is built by CONS onto NIL: CONS(1, CONS(2, NIL)) is the list whose elements are 1 and 2.
 - HEAD(XS) is the first component of the pair XS (the machine's CAR). HEAD of nil, or of any value that is not a pair, is a machine fault.
 - TAIL(XS) is the second component of the pair XS (the machine's CDR), with the same fault rule.
+- BEEP(P, L) records a sound of pitch P and length L in the run's sound log (the machine's BEEP, 1.3), and evaluates to NIL. P is a frequency in hertz and L a duration in milliseconds. A pitch or length of zero or less is a rest: the event takes its length and sounds nothing (5.4). A non-integer argument is a machine fault, as for the arithmetic operations.
 
-CONS, HEAD and TAIL are always defined, and cannot be redefined (3.7).
+CONS, HEAD, TAIL and BEEP are always defined, and cannot be redefined (3.7).
 
 TIME is a built-in name of a different kind: not a function but a value — the run's clock reading (1.4), the seconds since midnight when the evaluation began, as an integer. The reading is the same throughout one evaluation, however often TIME is named. TIME cannot be redefined, and applying it is an error (3.7), as applying any value is.
 

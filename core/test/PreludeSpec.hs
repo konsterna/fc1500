@@ -37,7 +37,7 @@ eval dict source = case parseExpression source of
   Right expr -> case compileExpression dict expr of
     Left err -> Left ("compile error: " ++ show err)
     Right code -> case runMachine defaultConfig code of
-      Halted value _ _ heap -> Right (readBack heap value)
+      Halted value _ _ heap _ -> Right (readBack heap value)
       Faulted fault -> Left ("machine fault: " ++ show fault)
 
 listOf :: [Integer] -> Text

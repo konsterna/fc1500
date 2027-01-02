@@ -6,7 +6,7 @@ This directory is the conformance suite for the FLAT FC-1500's reduction machine
 
 For each `.vector` file, in name order:
 
-1. Read the header fields up to the first blank line (SPEC 6.1): the vector's `name`, its `expect` outcome, the exact `steps` and `cells` where given, the `step-budget` and `cell-budget` overrides where given, and the `clock` reading where given. A file whose header is malformed is not a vector at all.
+1. Read the header fields up to the first blank line (SPEC 6.1): the vector's `name`, its `expect` outcome, the exact `steps` and `cells` where given, the `step-budget` and `cell-budget` overrides where given, and the `clock` reading where given, and the `sounds` log where given. A file whose header is malformed is not a vector at all.
 2. Assemble the program text that follows the blank line, under the assembly rules of SPEC section 2.
 3. Run the program on your machine (SPEC section 1) under the vector's budgets - the cell budget of 1.2, default 1300, and no step budget, unless the header overrides them.
 4. Compare the outcome as SPEC 6.2 prescribes: a halted value in the notation of 6.2 (a closure is named opaquely, as `<closure>`), or a fault named by its constructor only, never its payload; and, where the header gives them, the exact step count and the exact number of cells in use at the halt. Step counting is part of the specification: one step per executed instruction, STOP and a faulting instruction included (SPEC 1.4).
@@ -44,6 +44,8 @@ Each vector file opens with a comment saying what it pins and why; the header co
 | `23-fault-cell-budget.vector` | fault-cell-budget | A live list that outgrows a small cell budget faults, as CellBudgetExhausted |
 | `24-clock-time.vector` | clock-time | The clock reading is a run input (SPEC 1.4): TIME pushes the reading the `clock` field states |
 | `25-clock-hour.vector` | clock-hour | The reading is an ordinary integer: 45296 seconds since midnight divide into 12 hours |
+| `26-sound-beep.vector` | sound-beep | BEEP records a sound event in the run's log (SPEC 1.4) and pushes nothing |
+| `27-sound-two.vector` | sound-two | Two sound events, reported in the order they execute |
 
 ## Version and license
 
