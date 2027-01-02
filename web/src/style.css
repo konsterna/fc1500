@@ -100,7 +100,6 @@ body {
 }
 
 .device-pane {
-  position: relative;
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
@@ -111,16 +110,34 @@ body {
   gap: 1.25rem;
 }
 
+.device-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  max-width: 1170px;
+  margin: 0 auto;
+  padding: 0.4rem 0.5rem 0.4rem 0.8rem;
+  border: 1px solid #33343b;
+  border-radius: 8px;
+  background: #202127;
+  box-sizing: border-box;
+}
+
+.device-toolbar-status {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  color: #c9c6bb;
+}
+
 .device-settings-button {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
-  width: 2.1rem;
-  height: 2.1rem;
+  width: 2rem;
+  height: 2rem;
   padding: 0;
-  border: 1px solid #45464e;
-  border-radius: 50%;
-  background: rgba(38, 39, 44, 0.85);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   color: #c9c6bb;
   font-size: 1.05rem;
   line-height: 1;
@@ -239,10 +256,28 @@ body {
   box-sizing: border-box;
   width: 100%;
   font-family: ui-monospace, monospace;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  padding: 0.75rem;
-  background: #1b1c20;
+  font-size: 14px;
+  line-height: 22px;
+  padding: 12px 14px;
+  tab-size: 2;
+  caret-color: #7aa7f0;
+  background-color: #1b1c20;
+  /* A rule under every line of code, aligned to the line
+     height and scrolling with the text, so the program
+     reads as lines of code rather than a block of prose. */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 21px,
+    rgba(230, 228, 220, 0.05) 21px,
+    rgba(230, 228, 220, 0.05) 22px
+  );
+  background-position: 0 12px;
+  background-attachment: local;
+}
+
+.inspector textarea::selection {
+  background: rgba(47, 111, 221, 0.45);
 }
 
 .inspector textarea:focus {

@@ -75,10 +75,13 @@ const makePanel = (mount: (element: HTMLElement) => void): IContentRenderer => {
 export const mountWorkbench = (root: Element): void => {
   const deviceHost = document.createElement('div');
   deviceHost.classList.add('device-pane');
-  const device = mountDevice(deviceHost);
-  // The device's settings - the heap expansion module -
-  // live in a dialog that the gear at the pane's right edge
-  // opens, not in the pane's own flow.
+  // A toolbar stands over the machine: the heap size at its
+  // left, and at its right edge the gear that opens the
+  // device's settings dialog - the expansion module.
+  const toolbar = document.createElement('div');
+  toolbar.classList.add('device-toolbar');
+  const statusSlot = document.createElement('span');
+  statusSlot.classList.add('device-toolbar-status');
   const settingsButton = document.createElement('button');
   settingsButton.setAttribute('id', 'device-settings');
   settingsButton.setAttribute('type', 'button');
@@ -86,10 +89,13 @@ export const mountWorkbench = (root: Element): void => {
   settingsButton.classList.add('device-settings-button');
   settingsButton.append(document.createTextNode('⚙'));
   blurOnClick(settingsButton);
+  toolbar.append(statusSlot, settingsButton);
+  deviceHost.append(toolbar);
+  const device = mountDevice(deviceHost);
   const dialog = document.createElement('dialog');
   dialog.setAttribute('id', 'device-settings-dialog');
   dialog.classList.add('settings-dialog');
-  mountExpansion(dialog, device.holder, device.dispatch);
+  mountExpansion(dialog, statusSlot, device.holder, device.dispatch);
   const closeRow = document.createElement('div');
   closeRow.classList.add('settings-dialog-actions');
   const closeButton = document.createElement('button');
@@ -99,7 +105,7 @@ export const mountWorkbench = (root: Element): void => {
   blurOnClick(closeButton);
   closeRow.append(closeButton);
   dialog.append(closeRow);
-  deviceHost.append(settingsButton, dialog);
+  deviceHost.append(dialog);
   settingsButton.addEventListener('click', () => {
     dialog.showModal();
   });

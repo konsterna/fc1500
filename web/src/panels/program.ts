@@ -115,7 +115,8 @@ export const mountLibrary = (
  * status line naming the heap the machine now runs with.
  */
 export const mountExpansion = (
-  root: Element,
+  dialog: Element,
+  statusSlot: Element,
   holder: Holder,
   dispatch: (next: Session) => void,
 ): void => {
@@ -128,7 +129,13 @@ export const mountExpansion = (
   toggle.setAttribute('id', 'expansion-toggle');
   toggle.setAttribute('type', 'checkbox');
   label.append(toggle, document.createTextNode(' Heap expansion module'));
-  const status = document.createElement('p');
+  const note = document.createElement('p');
+  note.append(
+    document.createTextNode('The built-in heap is 1300 cells; the module raises it to 5200.'),
+  );
+  // The live heap size reads on the device pane's toolbar;
+  // the dialog holds the switch itself.
+  const status = document.createElement('span');
   status.setAttribute('id', 'expansion-status');
   const render = (): void => {
     status.textContent = holder.session.expansion
@@ -140,8 +147,9 @@ export const mountExpansion = (
     render();
     toggle.blur();
   });
-  section.append(heading, label, status);
-  root.append(section);
+  section.append(heading, label, note);
+  dialog.append(section);
+  statusSlot.append(status);
   render();
 };
 
