@@ -24,7 +24,7 @@ import Fc1500.Machine
     runMachine,
   )
 import Fc1500.Parse (parseExpression, parseProgram)
-import Fc1500.Value (Code)
+import Fc1500.Value (Code, Value (..))
 import Test.Hspec (Spec, describe, expectationFailure, it, shouldBe)
 
 -- | Parse a program text and enter every definition into
@@ -215,6 +215,17 @@ spec = do
       eval emptyDictionary "NOT TRUE" `shouldBe` Right (RBool False)
       evalFault emptyDictionary "FALSE AND 1 / 0 = 0" `shouldBe` DivisionByZero
       evalFault emptyDictionary "TRUE OR 1 / 0 = 0" `shouldBe` DivisionByZero
+
+    it "faults AND and OR on a non-boolean operand on either side" $ do
+      -- SPEC 3.5: an operand that is not a boolean is a machine
+      -- fault, on the left as on the right.
+      evalFault emptyDictionary "5 AND TRUE" `shouldBe` NotABoolean (VInt 5)
+      evalFault emptyDictionary "5 AND FALSE" `shouldBe` NotABoolean (VInt 5)
+      evalFault emptyDictionary "5 OR TRUE" `shouldBe` NotABoolean (VInt 5)
+      evalFault emptyDictionary "5 OR FALSE" `shouldBe` NotABoolean (VInt 5)
+      evalFault emptyDictionary "TRUE AND 5" `shouldBe` NotABoolean (VInt 5)
+      evalFault emptyDictionary "FALSE OR 5" `shouldBe` NotABoolean (VInt 5)
+      evalFault emptyDictionary "NOT 5" `shouldBe` NotABoolean (VInt 5)
 
     it "evaluates exactly one branch of an IF" $ do
       eval emptyDictionary "IF 1 < 2 THEN 10 ELSE 20" `shouldBe` Right (RInt 10)
