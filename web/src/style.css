@@ -332,20 +332,15 @@ body {
   min-height: 0;
 }
 
-.inspector-registers pre {
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  margin: 0;
-  padding: 0.6rem;
+.inspector-code-host {
+  display: flex;
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  border: 1px solid #3a3b42;
-  border-radius: 6px;
-  background: #26272c;
-  white-space: pre-wrap;
-  word-break: break-word;
+}
+
+.inspector-code-host .cm-editor {
+  flex: 1;
+  min-height: 0;
 }
 
 .inspector-registers .inspector-values {
@@ -446,26 +441,8 @@ body {
   margin-top: 1rem;
 }
 
-.inspector-listing {
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  padding: 0.6rem 0;
-  border: 1px solid #3a3b42;
-  border-radius: 6px;
-  background: #26272c;
-  overflow: auto;
+.inspector-listing .cm-editor {
   max-height: 16rem;
-  white-space: pre;
-}
-
-.inspector-listing-line {
-  padding: 0 0.6rem;
-}
-
-.inspector-listing-line.current {
-  background: #2f6fdd;
-  color: #ffffff;
 }
 
 .console-history {

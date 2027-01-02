@@ -16,6 +16,7 @@ The alternatives, on the record: Monaco is the editor inside VS Code, and themat
 - The assembly's colors come from a small stream language definition over the section 2 grammar: a label at a line's start, the instruction mnemonics, the literals true / false / nil and integers, text literals, and comments from ; outside strings. Highlighting is presentation only; the assembler remains the one judge of the text.
 - The editor's theme is the pane's own palette, so the editor reads as part of the workbench rather than a guest in it: the dark editor surface, line-number gutter, accent caret and selection, the current line faintly lit.
 - One interaction follows from the editor's nature and is fixed in the same change: its surface is a content-editable element, not a form field, so the device keyboard handler's form-field exemption did not cover it and typing a program would have typed into the machine. The handler now exempts content-editable targets as well.
+- The panel's other assembly texts take the same form, read-only and without line numbers: the control register and the program listing are code views over the same language definition and highlight style, the listing's current instruction standing out as a marked line in place of the hand-built line elements. The stack, environment and frame registers stay as they are - they are expandable value trees, not texts.
 
 ## Consequences
 

@@ -6,12 +6,19 @@ import {
   type StreamParser,
   type StringStream,
 } from '@codemirror/language';
-import { EditorState, type Extension } from '@codemirror/state';
 import {
+  EditorState,
+  StateEffect,
+  StateField,
+  type Extension,
+} from '@codemirror/state';
+import {
+  Decoration,
   EditorView,
   highlightActiveLine,
   keymap,
   lineNumbers,
+  type DecorationSet,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
@@ -215,6 +222,106 @@ export const createSourceEditor = (
     text: () => view.state.doc.toString(),
     destroy: () => {
       view.destroy();
+    },
+  };
+};
+
+/**
+ * The current-line mark for a read-only view: an effect
+ * names the line (zero-based) to stand out, or clears the
+ * mark with null, and the field turns it into a line
+ * decoration. The mark follows the text through edits.
+ */
+const setCurrentLine = StateEffect.define<number | null>();
+
+const currentLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update: (decorations, transaction) => {
+    let next = decorations.map(transaction.changes);
+    transaction.effects.forEach((effect) => {
+      if (effect.is(setCurrentLine)) {
+        const line = effect.value;
+        next =
+          line === null || line >= transaction.state.doc.lines
+            ? Decoration.none
+            : Decoration.set([
+                Decoration.line({ class: 'cm-current-line' }).range(
+                  transaction.state.doc.line(line + 1).from,
+                ),
+              ]);
+      }
+    });
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+const codeViewTheme = EditorView.theme(
+  {
+    '&': {
+      backgroundColor: '#1b1c20',
+      border: '1px solid #3a3b42',
+      borderRadius: '6px',
+      color: '#e9e7e0',
+      fontSize: '13px',
+    },
+    '.cm-scroller': {
+      fontFamily: 'ui-monospace, monospace',
+      lineHeight: '20px',
+      overflow: 'auto',
+    },
+    '.cm-content': {
+      padding: '8px 0',
+    },
+    '.cm-line': {
+      padding: '0 10px 0 8px',
+    },
+    '.cm-current-line': {
+      backgroundColor: 'rgba(47, 111, 221, 0.32)',
+    },
+  },
+  { dark: true },
+);
+
+/**
+ * A read-only code view: the same language and colors as
+ * the program editor, without line numbers and without
+ * editing - the form the panel's other assembly texts
+ * take (the control register, the listing).
+ */
+export type CodeView = {
+  readonly dom: HTMLElement;
+  setText: (text: string) => void;
+  setCurrentLine: (line: number | null) => void;
+};
+
+/** Open a read-only code view in the given parent. */
+export const createCodeView = (parent: Element): CodeView => {
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: '',
+      extensions: [
+        assemblyLanguage,
+        syntaxHighlighting(assemblyHighlight),
+        currentLineField,
+        codeViewTheme,
+        EditorState.readOnly.of(true),
+        EditorView.editable.of(false),
+      ],
+    }),
+  });
+  return {
+    dom: view.dom,
+    setText: (text) => {
+      if (view.state.doc.toString() !== text) {
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: text },
+        });
+      }
+    },
+    setCurrentLine: (line) => {
+      view.dispatch({ effects: setCurrentLine.of(line) });
     },
   };
 };

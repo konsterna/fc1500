@@ -28,7 +28,7 @@ import {
   type InspectorState,
   type Snapshot,
 } from '../inspector';
-import { createSourceEditor } from '../sourceeditor';
+import { createCodeView, createSourceEditor, type CodeView } from '../sourceeditor';
 import { blurOnClick } from './shared';
 import { makeValueRows } from './values';
 
@@ -138,16 +138,19 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   const registersCaption = makeCaption('Registers');
   const registers = document.createElement('div');
   registers.classList.add('inspector-registers');
-  const makeRegister = (id: string, label: string): HTMLPreElement => {
+  // The control register is assembly text, so it is a
+  // read-only code view (ADR 0017), like the listing.
+  const makeCodeRegister = (id: string, label: string): CodeView => {
     const box = document.createElement('div');
     const caption = document.createElement('h3');
     caption.classList.add('pane-caption');
     caption.append(document.createTextNode(label));
-    const pre = document.createElement('pre');
-    pre.setAttribute('id', id);
-    box.append(caption, pre);
+    const host = document.createElement('div');
+    host.setAttribute('id', id);
+    host.classList.add('inspector-code-host');
+    box.append(caption, host);
     registers.append(box);
-    return pre;
+    return createCodeView(host);
   };
   // The stack and environment are expandable values (SPEC
   // 5.7), not register texts: each is a box of value rows.
@@ -165,7 +168,7 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   };
   const stackBox = makeValueRegister('inspector-s', 'S');
   const envBox = makeValueRegister('inspector-e', 'E');
-  const controlPre = makeRegister('inspector-c', 'C');
+  const controlView = makeCodeRegister('inspector-c', 'C');
   // The dump (SPEC 5.7) is a list of frames, not a register
   // text: one button per frame, and under it the selected
   // frame's saved registers.
@@ -190,6 +193,7 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
   listingBox.setAttribute('id', 'inspector-listing');
   listingBox.classList.add('inspector-listing');
   listingWrap.append(listingCaption, listingBox);
+  const listingView = createCodeView(listingBox);
   section.append(
     heading,
     programCaption,
@@ -297,7 +301,7 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
       rootRows(env, (index) => `E ${String(index)}`),
       env.length === 0,
     );
-    controlPre.textContent = registerText(state.snapshot?.control);
+    controlView.setText(registerText(state.snapshot?.control));
     const frames = state.snapshot?.dump ?? [];
     const buttons = frames.map((frame, index) => {
       const button = document.createElement('button');
@@ -337,16 +341,12 @@ export const mountInspector = (root: Element, currentBudget: () => string): void
       scrub.value = String(state.steps);
     }
     const at = state.snapshot?.at ?? null;
-    const listingEls = listingLines.map((line) => {
-      const el = document.createElement('div');
-      el.classList.add('inspector-listing-line');
-      if (at?.block !== undefined && line.block === at.block && line.offset === at.offset) {
-        el.classList.add('current');
-      }
-      el.append(document.createTextNode(line.text === '' ? ' ' : line.text));
-      return el;
-    });
-    listingBox.replaceChildren(...listingEls);
+    const currentIndex = listingLines.findIndex(
+      (line) =>
+        at?.block !== undefined && line.block === at.block && line.offset === at.offset,
+    );
+    listingView.setText(listingLines.map((line) => line.text).join('\n'));
+    listingView.setCurrentLine(currentIndex < 0 ? null : currentIndex);
   };
   const stopTimer = (): void => {
     if (timer !== undefined) {

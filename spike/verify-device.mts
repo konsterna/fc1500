@@ -272,8 +272,8 @@ try {
   await page.locator('#inspector-step').click();
   await page.locator('#inspector-step').click();
   await waitForInspectorStatus('Steps 3');
-  const controlAt3 = await page.locator('#inspector-c').textContent();
-  if (controlAt3 !== 'RAP\nSTOP') {
+  const controlAt3 = await page.locator('#inspector-c').innerText();
+  if (controlAt3.trim() !== 'RAP\nSTOP') {
     throw new Error(`inspector control after 3 steps is ${JSON.stringify(controlAt3)}, expected RAP then STOP`);
   }
   await page.locator('#inspector-run').click();
@@ -380,7 +380,7 @@ try {
   // fact block, and step out lands just after the inner
   // call's return: step 73, with one frame fewer.
   const currentLine = async (): Promise<string> => {
-    const text = await page.locator('#inspector-listing .current').textContent();
+    const text = await page.locator('#inspector-listing .cm-current-line').textContent();
     return (text ?? '').trim();
   };
   if ((await currentLine()) !== 'DUM') {
@@ -430,7 +430,7 @@ try {
   await page.locator('#inspector-watch').dispatchEvent('change');
   await page.locator('#inspector-watch-run').click();
   await waitForInspectorStatus('Steps 53');
-  const controlAtWatch = await page.locator('#inspector-c').textContent();
+  const controlAtWatch = await page.locator('#inspector-c').innerText();
   if (controlAtWatch === null || !controlAtWatch.startsWith('AP')) {
     throw new Error(
       `the application watch should stop with the AP at the head, got ${JSON.stringify(controlAtWatch)}`,
