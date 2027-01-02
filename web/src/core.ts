@@ -93,6 +93,19 @@ export const loadStepOut = (currentBudget: () => string): InspectFunction => {
   return (source, steps) => call(bridge?.stepOut, source, steps, currentBudget());
 };
 
+/** The console's evaluation call (SPEC 5.7): one expression, answered by its run in compound form or by the device's error line. The definitions and the budget are read at each call, from the device session as it stands. */
+export type ConsoleRunFunction = (expression: string) => CoreResult;
+
+/** The consoleRun call the page booted with, read from the bridge global. */
+export const loadConsoleRun = (
+  currentDefinitions: () => string,
+  currentBudget: () => string,
+): ConsoleRunFunction => {
+  const bridge = globalThis.fc1500;
+  return (expression) =>
+    call(bridge?.consoleRun, currentDefinitions(), expression, currentBudget());
+};
+
 /** The program file check of SPEC 4.3: a file's text, answered by its definition count or an error line. */
 export type CheckProgramFunction = (source: string) => CoreResult;
 

@@ -566,6 +566,44 @@ try {
   await waitForLabel('120');
   console.log('guide scenario: six steps to FACT by function key OK');
 
+  // The console (#101, SPEC 5.7): expressions evaluate
+  // against the device dictionary as it now stands - FACT
+  // from the guide over the prelude. A list result expands
+  // against its own run; an unknown name shows the device's
+  // error line; and the device display does not move.
+  const lcdBeforeConsole = await page.locator('#lcd').getAttribute('aria-label');
+  const consoleText = async (): Promise<string> =>
+    (await page.locator('#console-history').textContent()) ?? '';
+  await page.locator('#console-input').fill('FACT(5)');
+  await page.locator('#console-eval').click();
+  await page.waitForFunction(
+    () => document.querySelector('#console-history')?.textContent?.includes('120') ?? false,
+  );
+  await page.locator('#console-input').fill('CONS(1, CONS(2, NIL))');
+  await page.locator('#console-input').press('Enter');
+  await page.waitForFunction(
+    () => document.querySelector('#console-history')?.textContent?.includes('(1 2)') ?? false,
+  );
+  await page.locator('#console-history .inspector-toggle').last().click();
+  await page.waitForFunction(
+    () => document.querySelector('#console-history')?.textContent?.includes('(2)') ?? false,
+  );
+  await page.locator('#console-input').fill('NOSUCH(1)');
+  await page.locator('#console-eval').click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('#console-history')
+        ?.textContent?.includes('ERROR: UNDEFINED NAME NOSUCH') ?? false,
+  );
+  const lcdAfterConsole = await page.locator('#lcd').getAttribute('aria-label');
+  if (lcdAfterConsole !== lcdBeforeConsole) {
+    throw new Error(
+      `the console must not move the device display: ${JSON.stringify(lcdBeforeConsole)} became ${JSON.stringify(lcdAfterConsole)} (history: ${await consoleText()})`,
+    );
+  }
+  console.log('console scenario: device dictionary, expansion, and error lines OK');
+
   // Error display (milestone 0.6.0): a positioned message on
   // both surfaces. On the LCD, a text error names its line
   // and column; in the inspector, an assembly error names
