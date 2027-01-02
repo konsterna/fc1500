@@ -43,7 +43,7 @@ haltedText text =
   case assemble text of
     Right code ->
       case runMachine defaultConfig code of
-        Halted value _ _ _ _ -> value
+        Halted value _ _ _ _ _ -> value
         Faulted _ -> VText "<faulted>"
     Left _ -> VText "<assembly error>"
 
@@ -99,6 +99,10 @@ spec = do
     it "assembles and disassembles BEEP" $ do
       assemble "BEEP\nSTOP\n" `shouldBe` Right [Beep, Stop]
       disassemble [Beep, Stop] `shouldBe` Right "BEEP\nSTOP\n"
+
+    it "assembles and disassembles SHOW" $ do
+      assemble "SHOW\nSTOP\n" `shouldBe` Right [Show, Stop]
+      disassemble [Show, Stop] `shouldBe` Right "SHOW\nSTOP\n"
 
     it "shares a block named by two LDF instructions" $ do
       let text =

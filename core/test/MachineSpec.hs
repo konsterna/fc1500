@@ -25,11 +25,17 @@ run = runMachine defaultConfig
 runWith :: Config -> [Instruction] -> Outcome
 runWith = runMachine
 
+-- | The code that builds a list of integers: NIL, then a
+-- CONS per element, tail first.
+listCode :: [Integer] -> [Instruction]
+listCode values =
+  Ldc VNil : concatMap (\value -> [Ldc (VInt value), Cons]) (reverse values)
+
 -- | The value a program halts with; a fault outcome is returned
 -- as a sentinel that no expectation in this suite uses, so a
 -- faulting program fails its test by mismatch, not by exception.
 haltedValue :: Outcome -> Value
-haltedValue (Halted value _ _ _ _) = value
+haltedValue (Halted value _ _ _ _ _) = value
 haltedValue (Faulted _) = VText "<faulted>"
 
 -- | waste = \state. if car state = 0 then 0 else
@@ -230,7 +236,7 @@ spec = do
 
     it "reports the steps taken and the cells in use" $ do
       case run [Ldc (VInt 1), Ldc VNil, Cons, Stop] of
-        Halted _ steps cells _ _ -> do
+        Halted _ steps cells _ _ _ -> do
           steps `shouldBe` 4
           cells `shouldBe` 1
         other -> expectationFailure ("expected a halt, got " <> show other)
@@ -325,7 +331,7 @@ spec = do
               Cons
             ]
       case run (list123 <> [Stop]) of
-        Halted value _ _ heap _ ->
+        Halted value _ _ heap _ _ ->
           readBack heap value
             `shouldBe` RPair (RInt 1) (RPair (RInt 2) (RPair (RInt 3) RNil))
         other -> expectationFailure ("expected a halt, got " <> show other)
@@ -375,13 +381,13 @@ spec = do
 
     it "counts one step and no cells" $ do
       case runWith (defaultConfig {configClock = 7}) [Time, Stop] of
-        Halted _ steps cells _ _ -> (steps, cells) `shouldBe` (2, 0)
+        Halted _ steps cells _ _ _ -> (steps, cells) `shouldBe` (2, 0)
         other -> expectationFailure ("expected a halt, got " <> show other)
 
   describe "BEEP" $ do
     it "records a sound event and pushes nothing" $ do
       case run [Ldc (VInt 440), Ldc (VInt 250), Beep, Ldc VNil, Stop] of
-        Halted value steps cells _ sounds -> do
+        Halted value steps cells _ sounds _ -> do
           value `shouldBe` VNil
           (steps, cells) `shouldBe` (5, 0)
           sounds `shouldBe` [SoundEvent 440 250]
@@ -389,7 +395,7 @@ spec = do
 
     it "records events in the order they execute" $ do
       case run [Ldc (VInt 440), Ldc (VInt 250), Beep, Ldc (VInt 880), Ldc (VInt 500), Beep, Ldc VNil, Stop] of
-        Halted _ _ _ _ sounds ->
+        Halted _ _ _ _ sounds _ ->
           sounds `shouldBe` [SoundEvent 440 250, SoundEvent 880 500]
         other -> expectationFailure ("expected a halt, got " <> show other)
 
@@ -404,4 +410,35 @@ spec = do
     it "faults on stack underflow" $ do
       case run [Ldc (VInt 440), Beep, Stop] of
         Faulted (StackUnderflow Beep) -> pure ()
+        other -> expectationFailure ("expected StackUnderflow, got " <> show other)
+
+  describe "SHOW" $ do
+    it "records the picture and leaves the value on the stack" $ do
+      case run (listCode [1, 0, 0, 0, 0, 0, 0] ++ [Show, Stop]) of
+        Halted _ steps cells _ _ picture -> do
+          (steps, cells) `shouldBe` (17, 7)
+          picture `shouldBe` Just [1, 0, 0, 0, 0, 0, 0]
+        other -> expectationFailure ("expected a halt, got " <> show other)
+
+    it "reports no picture when the run was shown none" $ do
+      case run [Ldc (VInt 1), Stop] of
+        Halted _ _ _ _ _ picture -> picture `shouldBe` Nothing
+        other -> expectationFailure ("expected a halt, got " <> show other)
+
+    it "keeps the last picture the run was shown" $ do
+      case run (listCode [1, 0, 0, 0, 0, 0, 0] ++ [Show] ++ listCode [2, 0, 0, 0, 0, 0, 0] ++ [Show, Stop]) of
+        Halted _ _ _ _ _ picture -> picture `shouldBe` Just [2, 0, 0, 0, 0, 0, 0]
+        other -> expectationFailure ("expected a halt, got " <> show other)
+
+    it "faults on a value that is not a picture" $ do
+      case run [Ldc (VInt 5), Show, Stop] of
+        Faulted (NotAPicture (VInt 5)) -> pure ()
+        other -> expectationFailure ("expected NotAPicture, got " <> show other)
+      case run (listCode [1, 2, 3] ++ [Show, Stop]) of
+        Faulted (NotAPicture _) -> pure ()
+        other -> expectationFailure ("expected NotAPicture, got " <> show other)
+
+    it "faults on stack underflow" $ do
+      case run [Show, Stop] of
+        Faulted (StackUnderflow Show) -> pure ()
         other -> expectationFailure ("expected StackUnderflow, got " <> show other)

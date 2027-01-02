@@ -95,6 +95,19 @@ export const overlayPatterns = (base: LitPattern, over: LitPattern): LitPattern 
   base.map((lit, i) => lit || over[i] === true);
 
 /**
+ * The pattern for a picture (SPEC 1.4): the seven row
+ * masks, in which the bit of weight 2^c is the dot in
+ * column c. Bits past the right edge do not exist; a
+ * negative mask reads in its two's-complement form, as
+ * the shift states it.
+ */
+export const picturePattern = (rows: readonly bigint[]): LitPattern =>
+  Array.from({ length: LCD_DOTS }, (_, index) => {
+    const mask = rows[Math.floor(index / LCD_WIDTH)] ?? 0n;
+    return ((mask >> BigInt(index % LCD_WIDTH)) & 1n) === 1n;
+  });
+
+/**
  * The pattern for one line of text: glyphs from the font, one
  * character cell each, starting at the left edge. The text is
  * canonicalized to uppercase by the font lookup, and text

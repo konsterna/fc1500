@@ -30,6 +30,7 @@ import {
   LCD_HEIGHT,
   LCD_WIDTH,
   patternWithDot,
+  picturePattern,
   stepIntensities,
   textPattern,
   type Intensities,
@@ -106,8 +107,11 @@ const fitCanvas = (canvas: HTMLCanvasElement): void => {
   }
 };
 
-/** The session's frame as a lit pattern: its text, with the cursor underlined while the blink is on. */
+/** The session's frame as a lit pattern: its shown picture when it has one (SPEC 5.4), else its text, with the cursor underlined while the blink is on. */
 const displayPattern = (session: Session, frame: number): LitPattern => {
+  if (session.picture !== null) {
+    return picturePattern(session.picture);
+  }
   const window = displayWindow(session);
   const text = textPattern(window.text);
   if (window.cursor === null || frame % 60 >= 36) {
@@ -310,7 +314,11 @@ const startDisplay = (canvas: HTMLCanvasElement, device: HTMLDivElement, holder:
     syncAnnunciators(session);
     const next = stepIntensities(intensities, target, RETENTION);
     drawLcd(canvas, context, next, CONTRAST);
-    const label = session.power ? displayWindow(session).text : '';
+    const label = !session.power
+      ? ''
+      : session.picture !== null
+        ? 'PICTURE'
+        : displayWindow(session).text;
     if (canvas.getAttribute('aria-label') !== label) {
       canvas.setAttribute('aria-label', label);
     }

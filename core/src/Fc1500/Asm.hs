@@ -308,6 +308,7 @@ dispatchInstruction lineNo mnemonic operands =
     "ATOM" -> nullary Atom
     "TIME" -> nullary Time
     "BEEP" -> nullary Beep
+    "SHOW" -> nullary Show
     "STOP" -> nullary Stop
     _ -> Left (UnknownMnemonic lineNo mnemonic)
   where
@@ -548,6 +549,7 @@ renderInstruction labels instruction =
     Atom -> "ATOM"
     Time -> "TIME"
     Beep -> "BEEP"
+    Show -> "SHOW"
     Stop -> "STOP"
   where
     labelFor body = fromMaybe "b0" (lookup body labels)

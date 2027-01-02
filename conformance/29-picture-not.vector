@@ -1,0 +1,7 @@
+; SHOW of a value that is not a picture faults (SPEC 1.4).
+name: picture-not
+expect: fault NotAPicture
+
+LDC 5
+SHOW
+STOP

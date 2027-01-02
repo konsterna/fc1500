@@ -17,9 +17,9 @@ import type { KeyId } from './device';
 /** The three modes of SPEC 5.3, in MODE-key cycle order. */
 export type Mode = 'run' | 'def' | 'reserve';
 
-/** One bridge result from the core: display text either way. */
+/** One bridge result from the core: display text either way; a successful evaluation may also carry the picture the run was shown (SPEC 1.4), as its seven row masks. */
 export type CoreResult =
-  | { readonly ok: true; readonly text: string }
+  | { readonly ok: true; readonly text: string; readonly picture?: readonly bigint[] }
   | { readonly ok: false; readonly text: string };
 
 /** The device operations of SPEC 5.4 to 5.6, as the core offers them. */
@@ -37,6 +37,7 @@ export type Session = {
   readonly cursor: number;
   readonly shift: boolean;
   readonly message: string | null;
+  readonly picture: readonly bigint[] | null;
   readonly definitions: string;
   readonly reserve: readonly (string | null)[];
   readonly reserveTarget: number | null;
@@ -51,6 +52,7 @@ export const initialSession: Session = {
   cursor: 0,
   shift: false,
   message: null,
+  picture: null,
   definitions: '',
   reserve: [null, null, null, null, null, null],
   reserveTarget: null,
@@ -101,8 +103,8 @@ const insertAt = (session: Session, text: string): Session => ({
   cursor: session.cursor + text.length,
 });
 
-/** The session with the message dismissed, as a key press first does. */
-const dismissed = (session: Session): Session => ({ ...session, message: null });
+/** The session with the message dismissed, as a key press first does; a shown picture is part of the message's display and is dismissed with it (SPEC 5.3). */
+const dismissed = (session: Session): Session => ({ ...session, message: null, picture: null });
 
 /**
  * Types text into the input line, as the physical keyboard
@@ -187,16 +189,21 @@ export const setExpansion = (session: Session, fitted: boolean): Session => {
     ...session,
     expansion: fitted,
     message: fitted ? 'MODULE FITTED: 5200 CELLS' : 'MODULE REMOVED: 1300 CELLS',
+    picture: null,
   };
 };
 
-/** ENTER in RUN mode (SPEC 5.4): evaluate and show the outcome. */
+/** ENTER in RUN mode (SPEC 5.4): evaluate and show the outcome - the picture the run was shown, when it was shown one, in place of the value's text (SPEC 5.4). */
 const enterInRun = (session: Session, core: Core): Session => {
   if (session.input.trim() === '') {
     return session;
   }
   const result = core.evaluate(session.definitions, session.input, budgetOf(session));
-  return { ...session, message: result.text };
+  return {
+    ...session,
+    message: result.text,
+    picture: result.ok ? (result.picture ?? null) : null,
+  };
 };
 
 /** ENTER in DEF mode (SPEC 5.5): enter the definition, or show why not. */
@@ -304,6 +311,7 @@ const activate = (session: Session, key: KeyId, core: Core, shifted: boolean): S
           cursor: 0,
           shift: false,
           message: null,
+          picture: null,
           reserveTarget: null,
         };
   }
@@ -319,6 +327,7 @@ const activate = (session: Session, key: KeyId, core: Core, shifted: boolean): S
       cursor: 0,
       shift: false,
       message: null,
+      picture: null,
       reserveTarget: null,
     };
   }
@@ -398,6 +407,7 @@ export const applyLoad = (session: Session, text: string, count: number): Sessio
   input: '',
   cursor: 0,
   message: `LOADED ${String(count)} ${count === 1 ? 'DEFINITION' : 'DEFINITIONS'}`,
+  picture: null,
 });
 
 /**
@@ -408,6 +418,7 @@ export const applyLoad = (session: Session, text: string, count: number): Sessio
 export const showMessage = (session: Session, text: string): Session => ({
   ...session,
   message: text,
+  picture: null,
 });
 
 /** What the LCD line shows, and where in it the cursor sits. */

@@ -35,6 +35,7 @@ spec = do
               vectorCellBudget = Nothing,
               vectorClock = Nothing,
               vectorSounds = Nothing,
+              vectorPicture = Nothing,
               vectorProgram = "LDC 40\nLDC 2\nADD\nSTOP\n"
             }
 
@@ -58,6 +59,13 @@ spec = do
       case parseVector soundText of
         Right vector -> do
           vectorSounds vector `shouldBe` Just [SoundEvent 440 250]
+          checkVector vector `shouldBe` Nothing
+        Left err -> expectationFailure ("parse failed: " <> show err)
+
+    it "parses a picture field and checks it" $ do
+      case parseVector pictureText of
+        Right vector -> do
+          vectorPicture vector `shouldBe` Just [1, 0, 0, 0, 0, 0, 0]
           checkVector vector `shouldBe` Nothing
         Left err -> expectationFailure ("parse failed: " <> show err)
 
@@ -286,6 +294,34 @@ soundText =
       "LDC 250",
       "BEEP",
       "LDC nil",
+      "STOP"
+    ]
+
+pictureText :: Text
+pictureText =
+  Text.unlines
+    [ "name: picture-dot",
+      "expect: halt (1 0 0 0 0 0 0)",
+      "steps: 17",
+      "cells: 7",
+      "picture: 1 0 0 0 0 0 0",
+      "",
+      "LDC nil",
+      "LDC 0",
+      "CONS",
+      "LDC 0",
+      "CONS",
+      "LDC 0",
+      "CONS",
+      "LDC 0",
+      "CONS",
+      "LDC 0",
+      "CONS",
+      "LDC 0",
+      "CONS",
+      "LDC 1",
+      "CONS",
+      "SHOW",
       "STOP"
     ]
 

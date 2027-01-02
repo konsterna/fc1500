@@ -570,9 +570,14 @@ try {
   await page.locator('#plotter-expression').fill('1 + 2 * 3');
   await page.locator('#plotter-tree').click();
   await waitForPaper('+\n  1\n  *\n    2\n    3');
-  await page.locator('#plotter-expression').fill('LENGTH(BUILD(3))');
+  // The traced run must fit the paper's 200-step cap (SPEC
+  // 5.9): the dictionary the run builds first grows with
+  // the prelude and the session's definitions, so the
+  // example is kept small - BUILD(1), not BUILD(3), whose
+  // trace the enlarged prelude of 0.8.0 pushed past the cap.
+  await page.locator('#plotter-expression').fill('LENGTH(BUILD(1))');
   await page.locator('#plotter-trace').click();
-  await waitForPaper('HALT 3');
+  await waitForPaper('HALT 1');
   await page.locator('#plotter-clear').click();
   const cleared = await page.locator('#plotter-paper').getAttribute('aria-label');
   if (cleared !== '') {
@@ -779,6 +784,18 @@ try {
   await clickKey('cl');
   await clickKey('cl');
   console.log('sound scenario: BEEP evaluates to NIL on the device OK');
+
+  // Pictures (milestone 0.8.0, SPEC 5.4): SHOW leaves the
+  // picture on the glass - the canvas's accessible name is
+  // PICTURE while one is shown - and a key press dismisses
+  // it with the message (SPEC 5.3). The picture's rows
+  // themselves are pinned by the core tests and vector 28.
+  await page.keyboard.type('SHOW(DOT(3, 2))');
+  await clickKey('enter');
+  await waitForLabel('PICTURE');
+  await clickKey('cl');
+  await clickKey('cl');
+  console.log('picture scenario: SHOW leaves its picture on the glass OK');
 
   // Error display (milestone 0.6.0): a positioned message on
   // both surfaces. On the LCD, a text error names its line

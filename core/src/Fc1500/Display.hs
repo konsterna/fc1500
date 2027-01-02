@@ -134,6 +134,7 @@ displayFault fault =
     CdrOfNonPair _ -> "ERROR: TAIL OF A NON-PAIR"
     NotAnInteger _ _ -> "ERROR: NOT AN INTEGER"
     NotABoolean _ -> "ERROR: NOT A BOOLEAN"
+    NotAPicture _ -> "ERROR: NOT A PICTURE"
     AppliedNonClosure _ -> "ERROR: NOT A FUNCTION"
     StackUnderflow _ -> "ERROR: STACK UNDERFLOW"
     EnvironmentIndexOutOfRange _ -> "ERROR: ENVIRONMENT FAULT"

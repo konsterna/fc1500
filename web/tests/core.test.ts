@@ -52,6 +52,20 @@ describe('loadCore', () => {
     expect(loadCore().evaluate('', 'BEEP(440, 250)', '1300')).toEqual({ ok: true, text: 'NIL' });
   });
 
+  it('splits the shown picture off the display text, after any sounds', () => {
+    globalThis.fc1500 = {
+      evaluate: () => ({
+        ok: true,
+        text: '(0 0 8 0 0 0 0)\nSOUNDS 440:250\nPICTURE 0 0 8 0 0 0 0',
+      }),
+    };
+    expect(loadCore().evaluate('', 'SHOW(DOT(3, 2))', '1300')).toEqual({
+      ok: true,
+      text: '(0 0 8 0 0 0 0)',
+      picture: [0n, 0n, 8n, 0n, 0n, 0n, 0n],
+    });
+  });
+
   it('turns malformed results into a core fault line', () => {
     const malformed: readonly unknown[] = [
       null,

@@ -383,9 +383,9 @@ spec = do
             (snapshotSteps (consoleSnapshot found))
             "S 0"
             `shouldBe` Right
-              "NODE pair @11 (1 2)\n\
+              "NODE pair @27 (1 2)\n\
               \CHILD head int - - 1\n\
-              \CHILD tail pair @10 X (2)\n"
+              \CHILD tail pair @26 X (2)\n"
     it "answers the device's error lines for what the device rejects" $ do
       evaluateForConsole defaultConfig "" "NOSUCH(1)"
         `shouldBe` Left "ERROR: UNDEFINED NAME NOSUCH"

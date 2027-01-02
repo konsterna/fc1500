@@ -27,6 +27,9 @@ const fakeCore: Core = {
     if (expression === '1+2') {
       return { ok: true, text: '3' };
     }
+    if (expression === 'SHOW(DOT(3, 2))') {
+      return { ok: true, text: '(0 0 8 0 0 0 0)', picture: [0n, 0n, 8n, 0n, 0n, 0n, 0n] };
+    }
     if (expression === 'FACT(5)' && definitions.includes('FACT')) {
       return { ok: true, text: '120' };
     }
@@ -165,6 +168,19 @@ describe('RUN mode', () => {
 
   it('does nothing on ENTER with an empty line', () => {
     expect(pressKey(on(), 'enter', fakeCore).message).toBe(null);
+  });
+
+  it('holds the picture a run was shown, and dismisses it with the message', () => {
+    const shown = pressKey(insertText(on(), 'SHOW(DOT(3, 2))'), 'enter', fakeCore);
+    expect(shown.picture).toEqual([0n, 0n, 8n, 0n, 0n, 0n, 0n]);
+    const next = pressKey(shown, 'q', fakeCore);
+    expect(next.picture).toBe(null);
+    expect(next.input).toBe('Q');
+  });
+
+  it('holds no picture for an ordinary result', () => {
+    const session = pressKey(insertText(on(), '1+2'), 'enter', fakeCore);
+    expect(session.picture).toBe(null);
   });
 });
 

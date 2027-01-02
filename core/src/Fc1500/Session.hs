@@ -9,7 +9,8 @@
 -- in display form (Fc1500.Display): the value or the error
 -- line, exactly as the LCD shows it.
 module Fc1500.Session
-  ( buildDictionary,
+  ( RunResult (..),
+    buildDictionary,
     checkDefinition,
     checkName,
     checkProgram,
@@ -83,6 +84,17 @@ checkProgram source = do
   _ <- first displayCompileError (foldM enterDefinition preludeDictionary definitions)
   pure (length definitions)
 
+-- | What a RUN evaluation reports (SPEC 1.4): the value in
+-- display form, the sound events the run recorded, in
+-- order, and the row masks of the picture the run was
+-- shown, if any.
+data RunResult = RunResult
+  { runDisplay :: Text,
+    runSounds :: [SoundEvent],
+    runPicture :: Maybe [Integer]
+  }
+  deriving (Eq, Show)
+
 -- | Evaluate one expression for RUN mode (5.4) against the
 -- entered definitions, under the given configuration - the
 -- default, or the heap expansion module's (5.8): the value
@@ -90,19 +102,20 @@ checkProgram source = do
 -- dictionary error (3.7), or a machine fault (1.4).
 evaluateExpression :: Config -> Text -> Text -> Either Text Text
 evaluateExpression config definitionsSource expressionSource =
-  fst <$> evaluateRun config definitionsSource expressionSource
+  runDisplay <$> evaluateRun config definitionsSource expressionSource
 
--- | 'evaluateExpression' with the run's sound log (1.4):
--- the display form of the value and the events the run
--- recorded, in order. A faulted run reports the fault
+-- | 'evaluateExpression' with the run's whole outcome
+-- (1.4): the display form of the value, its sound log and
+-- its shown picture. A faulted run reports the fault
 -- alone, as the outcome does (1.4).
-evaluateRun :: Config -> Text -> Text -> Either Text (Text, [SoundEvent])
+evaluateRun :: Config -> Text -> Text -> Either Text RunResult
 evaluateRun config definitionsSource expressionSource = do
   dictionary <- buildDictionary definitionsSource
   expression <- first displayParseError (parseExpression expressionSource)
   code <- first displayCompileError (compileExpression dictionary expression)
   case runMachine config code of
-    Halted value _ _ heap sounds -> pure (displayValue heap value, sounds)
+    Halted value _ _ heap sounds picture ->
+      pure (RunResult (displayValue heap value) sounds picture)
     Faulted fault -> Left (displayFault fault)
 
 -- | Check a name for RESERVE (5.6): the name must be defined
