@@ -236,12 +236,15 @@ runMachine config code = loop (initialState code)
 -- instruction, including STOP and a halting RTN, counts as one
 -- step.
 step :: Config -> MachineState -> Either Fault StepResult
-step config state
-  | stepBudgetExceeded = Left StepBudgetExhausted
-  | otherwise =
-      case stateControl state of
-        [] -> stepExhaustedControl state
-        instruction : rest ->
+step config state =
+  case stateControl state of
+    -- Running off the end executes no instruction, so the step
+    -- budget, which bounds executed instructions, does not apply
+    -- to it (SPEC 1.4).
+    [] -> stepExhaustedControl state
+    instruction : rest
+      | stepBudgetExceeded -> Left StepBudgetExhausted
+      | otherwise ->
           execute config instruction rest (state {stateSteps = stateSteps state + 1})
   where
     stepBudgetExceeded =

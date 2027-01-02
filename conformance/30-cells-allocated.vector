@@ -1,0 +1,21 @@
+; The reported cell count is of allocated cells, not live ones
+; (SPEC 1.4): the applied body builds a pair and returns 7
+; without it, and at the halt none of the run's three cells -
+; the closure, the call's environment cell and the pair - is
+; reachable. No collection has run, so all three are counted.
+name: cells-allocated
+expect: halt 7
+steps: 9
+cells: 3
+
+LDC 0
+LDF drop
+AP
+STOP
+
+drop:
+  LDC 5
+  LDC 6
+  CONS
+  LDC 7
+  RTN

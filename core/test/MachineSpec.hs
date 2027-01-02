@@ -225,6 +225,34 @@ spec = do
         Faulted StepBudgetExhausted -> pure ()
         other -> expectationFailure ("expected StepBudgetExhausted, got " <> show other)
 
+    it "halts by running off the end with the step budget exactly spent" $ do
+      -- One instruction against a budget of one: the LDC spends
+      -- the budget, and running off the end of the control list
+      -- executes no instruction, so it is not the budget's to
+      -- fault (SPEC 1.4).
+      let program = [Ldc (VInt 7)]
+          config = defaultConfig {configStepBudget = Just 1}
+      case runWith config program of
+        Halted value steps _ _ _ _ -> do
+          value `shouldBe` VInt 7
+          steps `shouldBe` 1
+        other -> expectationFailure ("expected a halt, got " <> show other)
+
+    it "counts allocated cells, including ones no value reaches" $ do
+      -- The applied body builds a pair and returns 7 without it:
+      -- at the halt none of the run's three cells - the closure,
+      -- the call's environment cell and the pair - is reachable,
+      -- no collection has run, and the reported count includes
+      -- all three (SPEC 1.4).
+      let body = [Ldc (VInt 5), Ldc (VInt 6), Cons, Ldc (VInt 7), Rtn]
+          program = [Ldc (VInt 0), Ldf body, Ap, Stop]
+      case run program of
+        Halted value steps cells _ _ _ -> do
+          value `shouldBe` VInt 7
+          steps `shouldBe` 9
+          cells `shouldBe` 3
+        other -> expectationFailure ("expected a halt, got " <> show other)
+
     it "faults when the cell budget is exhausted" $ do
       -- Three CONS cells against a budget of two.
       let oneCons = [Ldc (VInt 1), Ldc VNil, Cons]
